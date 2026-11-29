@@ -88,20 +88,45 @@ export async function liftVM(inputPath, { timeoutMs = 120_000 } = {}) {
     return { ok: false, error: `vm-lift worker exit ${r.code}${r.killed ? ' (timeout)' : ''}` };
   }
   const line = r.stdout.trim().split('\n').filter(Boolean).pop();
-  if (!line) return { ok: false, error: 'vm-lift worker produced no result' };
+  if (!line) {
+    if (hasLua53()) {
+      const l53 = await runLua53Jailed(inputPath, { timeoutMs });
+      if (l53.ok) return { ...l53, lift: null, v14wire: null };
+    }
+    return { ok: false, error: 'vm-lift worker produced no result' };
+  }
   try {
     const data = JSON.parse(line);
-    if (!data.ok) return { ok: false, error: data.error || 'vm-lift failed' };
-    return {
+    if (!data.ok) {
+      if (hasLua53()) {
+        const l53 = await runLua53Jailed(inputPath, { timeoutMs });
+        if (l53.ok) return { ...l53, lift: null, v14wire: null };
+      }
+      return { ok: false, error: data.error || 'vm-lift failed' };
+    }
+    const fengariRes = {
       ok: true,
       ran: data.ran,
       strings: data.strings || [],
       chunks: data.chunks || [],
       lift: data.lift || null,
       log: data.log || [],
+      envlog: data.envlog || null,
       runError: data.runError,
       v14wire: data.v14wire || null,
     };
+    const emptyHit = fengariRes.chunks.length === 0 && fengariRes.strings.length < 3 && !fengariRes.lift?.snap;
+    if (hasLua53() && (emptyHit || (fengariRes.runError && fengariRes.chunks.length === 0))) {
+      const l53 = await runLua53Jailed(inputPath, { timeoutMs });
+      if (l53.ok && (l53.chunks.length > 0 || l53.strings.length > fengariRes.strings.length || (l53.ran && !fengariRes.ran))) {
+        return {
+          ...l53,
+          lift: fengariRes.lift,
+          v14wire: fengariRes.v14wire,
+        };
+      }
+    }
+    return fengariRes;
   } catch (e) {
     logger.warn({ err: String(e.message || e).slice(0, 150) }, 'vm-lift: bad worker output');
     return { ok: false, error: 'vm-lift output parse failed' };
@@ -133,10 +158,19 @@ export function reconstructPool(strings) {
   const kept = [];
   const seen = new Set();
   let dropped = 0;
-  for (const raw of strings || []) {
-    const s = String(raw ?? '');
+  const rawList = Array.isArray(strings) ? strings : [];
+  for (let i = 0; i < rawList.length; i++) {
+    const s = String(rawList[i] ?? '');
     if (!isMostlyPrintable(s)) { dropped += 1; continue; }
     if (SELF_NOISE.test(s)) { dropped += 1; continue; }
+    // Sequential char-by-char concatenation prefix collapse (`"he"` right before `"hel"` / `"hell"`)
+    if (i + 1 < rawList.length) {
+      const nxt = String(rawList[i + 1] ?? '');
+      if (s.length >= 4 && nxt.length > s.length && nxt.length <= s.length + 2 && nxt.startsWith(s)) {
+        dropped += 1;
+        continue;
+      }
+    }
     if (seen.has(s)) { dropped += 1; continue; }
     seen.add(s);
     kept.push(s);

@@ -145,10 +145,19 @@ do
   end
   compareinstances = function(a, b) return a == b end
   gethui = function() return Instance.new('Folder') end
+  local __bx_hidden = setmetatable({}, { __mode = 'k' })
   gethiddenproperty = function(obj, prop)
+    local t = __bx_hidden[obj]
+    if t and t[prop] ~= nil then return t[prop], true end
     return rawget(obj, prop), true
   end
-  sethiddenproperty = function() return false end
+  sethiddenproperty = function(obj, prop, val)
+    if type(obj) ~= 'table' and type(obj) ~= 'userdata' then return false end
+    local t = __bx_hidden[obj]
+    if not t then t = {}; __bx_hidden[obj] = t end
+    t[prop] = val
+    return true
+  end
 
   -- closure classification (weak-registry: no proxies, type() stays honest) ---
   iscclosure = function(f)
@@ -235,8 +244,8 @@ do
   getnamecallmethod = function() return __bx_nc end
   setnamecallmethod = function(m) __bx_nc = tostring(m or '') end
   getnilinstances = function() return {} end
-  getscripts = function() return {} end
-  getrunningscripts = function() return {} end
+  getscripts = function() return { script } end
+  getrunningscripts = function() return { script } end
 
   -- script identity ------------------------------------------------------------
   getsenv = function(s)
@@ -244,7 +253,7 @@ do
   end
   getcallingscript = function() return script end
   getscriptbytecode = function()
-    return '\\x4C\\x75\\x61\\x75\\x01\\x00\\x00\\x00\\x42\\x59\\x50\\x41\\x53\\x53\\x58\\x02'
+    return '\\x4C\\x75\\x61\\x75\\x05\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x01\\x00\\x00\\x00'
   end
   getscriptclosure = function(s) return function() end end
   getloadedmodules = function() return { script } end

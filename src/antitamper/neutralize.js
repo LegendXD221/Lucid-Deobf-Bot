@@ -41,9 +41,13 @@ const FP_FUNCS = new Set([
   'setreadonly', 'gethiddenproperty', 'sethiddenproperty', 'queue_on_teleport',
   'HttpGet', 'HttpPost', 'readfile', 'isfile', 'writefile', 'appendfile',
   'isfolder', 'request', 'http_request', 'websocket',
+  'isfunctionhooked', 'restorefunction', 'isourclosure', 'newlclosure',
+  'getscripts', 'getrunningscripts', 'getfenv', 'setfenv', 'getinfo',
+  'traceback', 'sethook', 'dump',
 ]);
 
-const KILL_FUNCS = new Set(['error', 'assert', 'os.exit', 'LPH_CRASH', 'LPH_PRECHECK']);
+const KILL_FUNCS = new Set(['error', 'assert', 'os.exit', 'LPH_CRASH', 'LPH_PRECHECK', 'coroutine.yield']);
+const KILL_METHODS = new Set(['Kick', 'Shutdown', 'Destruct']);
 const EXECUTOR_NAME_RE = /(synapse|script.?ware|krnl|fluxus|hydrogen|oxygen.?u|sentinel|protosmasher|delta|solara|wave|swift)/i;
 const LURAPH_MAGIC = 45195195;
 const CRASH_NAME_RE = /^(crash|die|kill|anticrash|fail|suicide|_crash|__crash)/i;
@@ -95,13 +99,19 @@ function isKillOnlyStatement(stmt, crashFns) {
   if (!stmt || typeof stmt !== 'object') return false;
   switch (stmt.type) {
     case 'CallStatement': {
-      const name = calleeDotted(stmt.expression && stmt.expression.base);
+      const base = stmt.expression && stmt.expression.base;
+      const name = calleeDotted(base);
+      const mname = calleeName(base);
       if (KILL_FUNCS.has(name)) return true;
-      if (crashFns.has(calleeName(stmt.expression && stmt.expression.base))) return true;
-      // pcall/task.spawn-wrapped suicide threads (kill-only function target)
-      if (name === 'pcall' || name === 'task.spawn' || name === 'spawn' || name === 'task.defer') {
+      if (base && base.type === 'MemberExpression' && base.indexer === ':' && KILL_METHODS.has(mname)) return true;
+      if (crashFns.has(mname)) return true;
+      // pcall/xpcall/task.spawn/coroutine.wrap suicide threads (kill-only function target)
+      if (name === 'pcall' || name === 'xpcall' || name === 'task.spawn' || name === 'spawn' || name === 'task.defer') {
         const first = (stmt.expression && stmt.expression.arguments || [])[0];
         if (fnIsKillOnly(first, crashFns)) return true;
+      }
+      if (stmt.expression && stmt.expression.type === 'CallExpression' && base && base.type === 'CallExpression') {
+        if (calleeDotted(base.base) === 'coroutine.wrap' && fnIsKillOnly((base.arguments || [])[0], crashFns)) return true;
       }
       return false;
     }
@@ -200,11 +210,17 @@ function collectEdits(src, ast) {
         edits.push({ start: n.range[0], end: n.range[1], text: ';', id: 'ks-crash-func' });
         return;
       }
-      // pcall/task.spawn suicide threads
-      if (dotted === 'pcall' || dotted === 'task.spawn' || dotted === 'spawn' || dotted === 'task.defer') {
+      // pcall/xpcall/task.spawn suicide threads
+      if (dotted === 'pcall' || dotted === 'xpcall' || dotted === 'task.spawn' || dotted === 'spawn' || dotted === 'task.defer') {
         const args = (n.expression && n.expression.arguments) || [];
         const first = args[0];
         if (fnIsKillOnly(first, crashFns) && n.range) {
+          edits.push({ start: n.range[0], end: n.range[1], text: ';', id: 'ks-pcall-suicide' });
+          return;
+        }
+      }
+      if (n.expression && n.expression.type === 'CallExpression' && n.expression.base?.type === 'CallExpression') {
+        if (calleeDotted(n.expression.base.base) === 'coroutine.wrap' && fnIsKillOnly((n.expression.base.arguments || [])[0], crashFns) && n.range) {
           edits.push({ start: n.range[0], end: n.range[1], text: ';', id: 'ks-pcall-suicide' });
           return;
         }
@@ -259,7 +275,8 @@ function collectEdits(src, ast) {
 const REGEX_RULES = [
   { re: /\bLPH_CRASH\s*\(\s*\)\s*;?/g, text: '', id: 'lph-crash' },
   { re: /\bLPH_PRECHECK\s*\(\s*\)\s*;?/g, text: '', id: 'lph-precheck' },
-  { re: /while\s+true\s+do\s+end/g, text: '', id: 'ks-while-true' },
+  { re: /while\s+\(?true\)?\s+do\s*(?:(?:error|os\.exit|LPH_CRASH)\s*\([^)]*\)\s*;?\s*)?end/g, text: '', id: 'ks-while-true' },
+  { re: /\b(?:pcall|task\.spawn|spawn|task\.defer)\s*\(\s*function\s*\(\s*\)\s*(?:while\s+true\s+do|error|os\.exit|LPH_CRASH)[^\n]{0,120}\bend\s*\)\s*;?/g, text: '', id: 'ks-pcall-suicide' },
 ];
 
 // ---- public API ---------------------------------------------------------------
