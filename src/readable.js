@@ -213,7 +213,7 @@ function decodeStringToken(token) {
 function foldArithSegment(code) {
   // (int op int) for + - * — semantics-preserving for integers; keep a signed
   // result parenthesized so precedence can never shift.
-  return code.replace(/\((\d{1,9})\s*([+\-*])\s*(\d{1,9})\)/g, (_m, a, op, b) => {
+  let out = code.replace(/\((\d{1,9})\s*([+\-*])\s*(\d{1,9})\)/g, (_m, a, op, b) => {
     const x = Number(a);
     const y = Number(b);
     if (!Number.isSafeInteger(x) || !Number.isSafeInteger(y)) return _m;
@@ -221,6 +221,15 @@ function foldArithSegment(code) {
     if (!Number.isSafeInteger(r)) return _m;
     return r < 0 ? `(${r})` : String(r);
   });
+  // Fold constant bit32.bxor/band/bor(int, int) & bit32.bxor/bor(id, 0)
+  out = out.replace(/\bbit32\.(bxor|band|bor)\(\s*(\d{1,9})\s*,\s*(\d{1,9})\s*\)/g, (_, fn, a, b) => {
+    const x = Number(a) >>> 0;
+    const y = Number(b) >>> 0;
+    const r = fn === 'bxor' ? ((x ^ y) >>> 0) : fn === 'band' ? ((x & y) >>> 0) : ((x | y) >>> 0);
+    return String(r);
+  });
+  out = out.replace(/\bbit32\.(?:bxor|bor)\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*,\s*0\s*\)/g, '$1');
+  return out;
 }
 
 // ---- P3b: Roblox constructor normalization (unparser alignment, v2.12.0) --------
@@ -298,6 +307,10 @@ function collectNamePreferences(src, ids) {
     { re: new RegExp(`\\b(${idAlt})\\s*=\\s*Instance\\.new\\(\\s*"([^"\\\\]{1,64})"\\s*\\)`, 'g'), lc: true },
     // v0 = game:GetService("Players") — contextual naming (basicbeautify)
     { re: new RegExp(`\\b(${idAlt})\\s*=\\s*game:GetService\\(\\s*"([^"\\\\]{1,64})"\\s*\\)`, 'g'), lc: true },
+    // v0 = x:WaitForChild("Humanoid") / FindFirstChild / FindFirstChildOfClass
+    { re: new RegExp(`\\b(${idAlt})\\s*=\\s*[A-Za-z_][A-Za-z0-9_.]*:(?:WaitForChild|FindFirstChild|FindFirstChildOfClass)\\(\\s*"([^"\\\\]{1,64})"\\s*\\)`, 'g'), lc: true },
+    // v0 = Players.LocalPlayer → localPlayer
+    { re: new RegExp(`\\b(${idAlt})\\s*=\\s*[A-Za-z_][A-Za-z0-9_.]*\\.(LocalPlayer)\\b`, 'g'), fn: () => 'localPlayer' },
     // v0 = Vector3.new(...) / Color3.* / UDim2.* / CFrame.*
     { re: new RegExp(`\\b(${idAlt})\\s*=\\s*(Vector3|Color3|UDim2|CFrame)\\.`, 'g'), fn: (t) => ({ Vector3: 'pos', Color3: 'color', UDim2: 'size', CFrame: 'cf' }[t]) },
   ];

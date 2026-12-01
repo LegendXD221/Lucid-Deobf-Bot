@@ -34,7 +34,9 @@ export const SERVICES = [
       { re: /lura\.ph/i, weight: 30, label: 'lura.ph domain reference' },
       { re: /--\s*Luraph/i, weight: 20, label: 'Luraph comment' },
       { re: /return\s+setmetatable\(\{[\s\S]{0,600}\[\d+\]\s*=\s*(?:bit32|buffer|string|table|math)\.\w+/, weight: 45, label: 'Luraph v15 setmetatable lib slots' },
+      { re: /^local\s+init\s*=\s*\(\s*function\s*\(\.\.\.\)[\s\S]{0,400}return\(\{/, weight: 50, label: 'Luraph v14.8 init wrapper layout' },
     ],
+    extra: 'luraph_v14_structural',
   },
   {
     // TokraScript = the Luraph v14 "numeric preset" reseller build. Same VM
@@ -196,6 +198,29 @@ export const SERVICES = [
   },
 
   // ---- Lua obfuscators not yet engine-native (best-effort pipeline) ----------
+  {
+    id: 'fulcrum', name: 'Fulcrum (Polsec)', lang: 'lua', tier: TIER.FULL, engineFamily: null,
+    versions: 'Fulcrum / Polsec.net (SSA + CFF static lifter)',
+    indicators: [
+      { re: /(?:This file was\s+)?obfuscated\s+(?:by|with|using)\s+Fulcrum|\[\s*https?:\/\/polsec\.net\s*\]/i, weight: 70, label: 'Fulcrum / polsec.net banner' },
+    ],
+    extra: 'fulcrum_structural',
+  },
+  {
+    id: 'centurion', name: 'Centurion', lang: 'lua', tier: TIER.PARTIAL, engineFamily: null,
+    versions: 'v5.2 → v6.3.2',
+    indicators: [
+      { re: /\bCenturion\s*(?:\(?\s*v?([\d.]+))?/i, weight: 65, version: 1, label: 'Centurion header' },
+    ],
+    extra: 'centurion_structural',
+  },
+  {
+    id: 'voltfuscator', name: 'Voltfuscator', lang: 'lua', tier: TIER.PARTIAL, engineFamily: null,
+    versions: 'v7.5 → v8.0',
+    indicators: [
+      { re: /\bVoltfuscator\s*v?([\d.]+)?/i, weight: 65, version: 1, label: 'Voltfuscator header' },
+    ],
+  },
   {
     id: 'moonveil', name: 'MoonVeil', lang: 'lua', tier: TIER.PARTIAL, engineFamily: null,
     versions: 'v1.x → v2.0.26 (latest)',
@@ -449,6 +474,32 @@ export function detectService(buf) {
       if (binCount >= 3 && hexCount >= 8 && /return\s*\(?\s*\{\s*function/.test(text)) {
         score += 45;
         evidence.push('MoonVeil VM literal/control-flow shape');
+      }
+    }
+    if (service.extra === 'fulcrum_structural') {
+      const unpack = (text.match(/for\s+\w+\s*=\s*-?\d+\s*,\s*-?\d+\s*,\s*-?\d+\s+do\s+if\s+\w+\s*[<>=~]=?/g) || []).length;
+      const dispatch = (text.match(/while\s+\w+\s+do\s+if\s+\w+\s*[<>]=?\s*-?\d+/g) || []).length;
+      if (unpack >= 5 && dispatch >= 5 && !/^return\s*\(?\s*(?:setmetatable\s*\()?\{/.test(text.trimStart())) {
+        score += 55;
+        evidence.push(`Fulcrum constant-unpack (${unpack}) + while-dispatch (${dispatch})`);
+      }
+    }
+    if (service.extra === 'centurion_structural') {
+      const c3Refs = (text.match(/\bc3\[/g) || []).length;
+      const fnZ = (text.match(/=function\(Z\)/g) || []).length;
+      if (c3Refs >= 50 && fnZ > 20) {
+        score += 55;
+        evidence.push(`Centurion v6 c3[] factory layout (${c3Refs} refs)`);
+      }
+    }
+    if (service.extra === 'luraph_v14_structural') {
+      if (/^return\s*\(\s*\{/.test(text.trimStart())) {
+        const keyFns = (text.match(/[,{]\s*[A-Za-z_]\w{0,3}\s*=\s*function\s*\(/g) || []).length;
+        const hexBin = (text.match(/\b0[xXbB][0-9a-fA-F_]+/g) || []).length;
+        if (keyFns >= 20 && hexBin >= 50) {
+          score += 50;
+          evidence.push(`Luraph v14 VM layout (${keyFns} keyFns, ${hexBin} hex/bin literals)`);
+        }
       }
     }
 

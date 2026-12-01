@@ -18,6 +18,10 @@ import { postprocessFile, beautifyCode } from './postprocess.js';
 import { spawnHardened } from './security.js';
 import { harvestConstants, harvestToLua, liftVM } from './harvest.js';
 import { hasLua53, runLua53Jailed } from './lua53-runner.js';
+import { hasFulcrum, deobfuscateFulcrum } from './fulcrum.js';
+import { hasCenturion, deobfuscateCenturion } from './centurion.js';
+import { hasLuraph143, deobfuscateLuraph143 } from './luraph143.js';
+import { hasLuraph14x, deobfuscateLuraph14x } from './luraph14x.js';
 import { verifyCode } from './validate.js';
 import { prometheusDeepPass } from './prometheus-deep.js';
 import { transformLuauToLua, repairInvalidEscapes } from './luau-shim.js';
@@ -107,7 +111,15 @@ export async function deobfuscate({ buffer, filename = 'input.lua', hintId = nul
       const res = augmentIteration(r, i, bytesIn, layerStack);
 
       // Keep the best iteration (least-obfuscated, then verified-smaller).
+      // CRITICAL: a fallback peel (static-peel / report) must NEVER overwrite a
+      // real deobfuscated output from an earlier pass.
+      if (best && !best.isFallback && r.isFallback) {
+        best.stages = mergedStages;
+        best.durationMs = totalMs;
+        break;
+      }
       const improved = !best
+        || (best.isFallback && !r.isFallback)
         || (res != null && res.confidence < bestResConf - 5)
         || (r.verification?.status === 'verified'
           && best.verification?.status !== 'verified');
@@ -334,6 +346,72 @@ async function deobfuscateOnce({ buffer, filename = 'input.lua', hintId = null, 
       const route = pickRoute(detected, lang, buffer);
       stage('detect', `${detected.name} ${detected.version || ''} (${detected.confidence}%) → route ${route}${forcedSvc ? ` [forced via .${forced.tag}]` : ''}`);
 
+      // Dedicated static/hybrid engines for Fulcrum, Centurion v6, and Luraph v14.6–14.9
+      if (detected.id === 'fulcrum' && hasFulcrum()) {
+        stage('fulcrum', 'static CFF + minilua string decryption + SSA + CFG structuring');
+        const ful = await deobfuscateFulcrum(working.toString('utf8'), { filename, timeoutMs: Math.min(CONFIG.engineTimeoutMs, 90_000) });
+        if (ful && ful.ok && ful.code) {
+          stage('fulcrum:hit', `${ful.code.length} bytes — ${ful.how}`);
+          return {
+            ok: true,
+            code: ful.code,
+            binaryOutput: false,
+            outputBuffer: null,
+            codeName: 'deobfuscated.lua',
+            detected, stages, durationMs: Date.now() - t0, lang,
+            verification: ful.verification,
+            originalSize: buffer.length,
+            recoveredSize: ful.code.length,
+            how: ful.how,
+            engine: await engine.probe(),
+          };
+        }
+        stage('fulcrum:miss', 'falling through to standard pipeline');
+      }
+      if (detected.id === 'centurion' && hasCenturion()) {
+        stage('centurion', 'Centurion v6 static AST factory extraction');
+        const cent = await deobfuscateCenturion(working.toString('utf8'), { filename, timeoutMs: Math.min(CONFIG.engineTimeoutMs, 60_000) });
+        if (cent && cent.ok && cent.code) {
+          stage('centurion:hit', `${cent.code.length} bytes — ${cent.how}`);
+          return {
+            ok: true,
+            code: cent.code,
+            binaryOutput: false,
+            outputBuffer: null,
+            codeName: 'deobfuscated.lua',
+            detected, stages, durationMs: Date.now() - t0, lang,
+            verification: cent.verification,
+            originalSize: buffer.length,
+            recoveredSize: cent.code.length,
+            how: cent.how,
+            partialNote: 'Centurion v6 static factory functions extracted (VM boot sequence not reconstructed statically).',
+            engine: await engine.probe(),
+          };
+        }
+        stage('centurion:miss', 'falling through to standard pipeline');
+      }
+      if ((detected.id === 'luraph' || detected.id === 'tokrascript') && /^v?14\.[6-9]/.test(detected.version || '') && hasLuraph14x()) {
+        stage('luraph14x', `hybrid CFG+trace devirtualizer (${detected.version})`);
+        const l14x = await deobfuscateLuraph14x(working.toString('utf8'), { version: detected.version, filename, timeoutMs: Math.min(CONFIG.engineTimeoutMs, 120_000) });
+        if (l14x && l14x.ok && l14x.code) {
+          stage('luraph14x:hit', `${l14x.code.length} bytes — ${l14x.how}`);
+          return {
+            ok: true,
+            code: l14x.code,
+            binaryOutput: false,
+            outputBuffer: null,
+            codeName: 'deobfuscated.lua',
+            detected, stages, durationMs: Date.now() - t0, lang,
+            verification: l14x.verification,
+            originalSize: buffer.length,
+            recoveredSize: l14x.code.length,
+            how: l14x.how,
+            engine: await engine.probe(),
+          };
+        }
+        stage('luraph14x:miss', 'falling through to standard pipeline');
+      }
+
       if (route === 'pyarmor') outcome = await runPyarmorRoute(inputPath, detected, stage, buffer);
       else if (route === 'webcrack') outcome = await runWebcrackRoute(inputPath, buffer, stage);
       else if (route === 'ported') outcome = await runPortedRoute(inputPath, detected, stage, buffer.length);
@@ -379,6 +457,28 @@ async function deobfuscateOnce({ buffer, filename = 'input.lua', hintId = null, 
           const pfb = await tryPorted(inputPath, detected, stage, stages, t0, buffer, lang);
           if (pfb) return pfb;
         }
+        if ((detected.id === 'luraph' || detected.id === 'tokrascript') && /^v?14\.[1-3]/.test(detected.version || '') && hasLuraph143()) {
+          stage('luraph143', `Luraph ${detected.version} static payload decoder & disassembler`);
+          const l143 = await deobfuscateLuraph143(working.toString('utf8'), { timeoutMs: 60_000 });
+          if (l143 && l143.ok && l143.code) {
+            stage('luraph143:hit', `${l143.code.length} bytes — ${l143.how}`);
+            return {
+              ok: true,
+              code: l143.code,
+              binaryOutput: false,
+              outputBuffer: null,
+              codeName: 'luraph143-disasm.lua',
+              detected, stages, durationMs: Date.now() - t0, lang,
+              verification: { status: 'unverifiable', lang: 'lua', detail: 'static bytecode disassembly report' },
+              originalSize: buffer.length,
+              recoveredSize: l143.code.length,
+              how: l143.how,
+              partialNote: `Luraph ${detected.version}: decoded ${l143.decodedBytes} bytes of bytecode statically and emitted the constant pool / prototype disassembly report below.`,
+              engine: await engine.probe(),
+            };
+          }
+          stage('luraph143:miss', 'static v14.3 decode yielded no payload');
+        }
         // FINAL FALLBACK: unconditional pure-JS static peel. No walls — every
         // supported service produces output. The user always gets a paste with
         // every recoverable string, decoded payload, function name and numeric
@@ -392,6 +492,7 @@ async function deobfuscateOnce({ buffer, filename = 'input.lua', hintId = null, 
         stage('static-peel:hit', `${peeled.recoveredSize} bytes — ${peeled.how}`);
         return {
           ok: true,
+          isFallback: true,
           code: peeled.code,
           binaryOutput: false,
           outputBuffer: null,
@@ -480,6 +581,7 @@ async function deobfuscateOnce({ buffer, filename = 'input.lua', hintId = null, 
         stage('static-peel:hit', `${peeled.recoveredSize} bytes — ${peeled.how}`);
         return {
           ok: true,
+          isFallback: true,
           code: peeled.code,
           binaryOutput: false,
           outputBuffer: null,
