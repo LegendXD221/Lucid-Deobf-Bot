@@ -24,6 +24,10 @@ const TOKEN_PATTERNS = [
   /\/dash\/[A-Za-z0-9_-]{16,}/g,
   // Authorization Bearer header values
   /(Bearer\s+)[A-Za-z0-9._~+/-]{16,}=*/gi,
+  // Roblox session cookie
+  /_\|WARNING:-DO-NOT-SHARE-THIS[^\s"'`<>\\]*/gi,
+  // Authorization / API key header assignments
+  /((?:Authorization|X-API-Key|Api-Key)\s*[:=]\s*["']?)[A-Za-z0-9._~+/-]{10,}/gi,
 ];
 
 /** Scrub secrets from any string (logs, shell output, SQL results, errors). */
@@ -43,6 +47,8 @@ export function redactSecrets(input) {
   s = s.replace(TOKEN_PATTERNS[2], '[REDACTED_GH_TOKEN]');
   s = s.replace(TOKEN_PATTERNS[3], '/dash/[REDACTED]');
   s = s.replace(TOKEN_PATTERNS[4], '$1[REDACTED]');
+  s = s.replace(TOKEN_PATTERNS[5], '[REDACTED_ROBLOX_COOKIE]');
+  s = s.replace(TOKEN_PATTERNS[6], '$1[REDACTED_KEY]');
   return s;
 }
 

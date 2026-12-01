@@ -38,6 +38,7 @@ const SUITES = [
   { name: 'ported.js', timeoutMs: 300_000 },     // vendored OmniDBF family lifters — clyde/lo/prostone/iv/mv (v2.24.0)
   { name: 'notable.js' },                          // notable-string classifier — webhook/token/loader/etc (v2.25.0)
   { name: 'envlog.js', timeoutMs: 300_000 },       // env logger V2: global-env access recorder + evidence store (v2.25.0)
+  { name: 'dex-upgrades.js' },                     // dex src upgrades — Luarmor/Hercules/MoonSec detect, executor aliases, IOC/redact
 ];
 
 let failed = 0;

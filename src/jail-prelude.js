@@ -62,6 +62,7 @@ function __bx_envrec(side, k)
   -- instrumentation names) into the recovered pool — that chatter pushed
   -- run-1 string counts over the escalation gate in the E2E suite.
   local wasMuted = rawget(_G, '_BX_MUTE')
+  if wasMuted then return end
   rawset(_G, '_BX_MUTE', true)
   if type(k) ~= 'string' then
     rawset(_G, '_BX_MUTE', wasMuted)

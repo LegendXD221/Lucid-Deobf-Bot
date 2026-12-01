@@ -10,11 +10,11 @@ import { redactSecrets } from '../redact.js';
 import { BRAND, codeToolReply, errorReply, fmtBytes } from '../replies.js';
 
 const SCAN_RULES = [
-  { kind: 'webhook', severity: 'HIGH', re: /(?:(?:canary\.|ptb\.)?discord(?:app)?\.com|discord\.gg)\/api\/(?:v\d+\/)?webhooks\/[^\s"'`<>\\]{6,}|(?:webhook\.lewisakura\.moe|hooks\.hyra\.io|hooks\.slack\.com|api\.telegram\.org\/bot|webhook\.site|requestbin\.\w+|ngrok(?:-free)?\.app|ngrok\.io|pipedream\.net)[^\s"'`<>\\]*/gi },
-  { kind: 'iplogger', severity: 'HIGH', re: /\bhttps?:\/\/[^\s"'`<>\\]*(?:api\.ipify\.org|grabify\.link|iplogger\.org|ip-api\.com|icanhazip\.com|ifconfig\.me|checkip\.amazonaws\.com|ipinfo\.io)[^\s"'`<>\\]*/gi },
-  { kind: 'stealer', severity: 'CRITICAL', re: /\.ROBLOSECURITY|Local Storage[\\/]leveldb|discord[\\/]Local Storage|io\.popen\s*\(|os\.execute\s*\(|require\s*\(\s*["'](?:ffi|lfs)["']\s*\)|debug\.getregistry\s*\(/gi },
-  { kind: 'loader', severity: 'MED', re: /\b(?:loadstring|load|queue_on_teleport)\s*\([^\n]{0,120}(?:game:HttpGet(?:Async)?|HttpGet(?:Async)?|GetAsync|syn\.request|http_request|http\.request|request)\b[^\n]*/gi },
-  { kind: 'token', severity: 'CRITICAL', re: /[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{5,8}\.[A-Za-z0-9_-]{27,}/g },
+  { kind: 'webhook', severity: 'HIGH', re: /(?:(?:canary\.|ptb\.)?discord(?:app)?\.com|discord\.gg)\/api\/(?:v\d+\/)?webhooks\/[^\s"'`<>\\]{6,}|(?:webhook\.lewisakura\.moe|hooks\.hyra\.io|hooks\.slack\.com|api\.telegram\.org\/bot|webhook\.site|requestbin\.\w+|ngrok(?:-free)?\.app|ngrok\.io|trycloudflare\.com|pipedream\.net)[^\s"'`<>\\]*/gi },
+  { kind: 'iplogger', severity: 'HIGH', re: /\bhttps?:\/\/[^\s"'`<>\\]*(?:(?:api\.)?ipify\.org|grabify\.link|iplogger\.org|ip-api\.com|icanhazip\.com|ifconfig\.me|checkip\.amazonaws\.com|ipinfo\.io|whatismyip\.com|api\.ipgeolocation\.io)[^\s"'`<>\\]*/gi },
+  { kind: 'stealer', severity: 'CRITICAL', re: /\.ROBLOSECURITY|_\|WARNING:-DO-NOT-SHARE-THIS[^\s"'`<>\\]*|Local Storage[\\/]leveldb|discord[\\/]Local Storage|io\.popen\s*\(|os\.execute\s*\(|require\s*\(\s*["'](?:ffi|lfs)["']\s*\)|debug\.getregistry\s*\(/gi },
+  { kind: 'loader', severity: 'MED', re: /\b(?:loadstring|load|queue_on_teleport)\s*\([^\n]{0,120}(?:game:HttpGet(?:Async)?|HttpGet(?:Async)?|GetAsync|syn\.request|http_request|http\.request|request)\b[^\n]*|\b(?:require|LoadAsset)\s*\(\s*\d{5,}\s*\)/gi },
+  { kind: 'token', severity: 'CRITICAL', re: /[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{5,8}\.[A-Za-z0-9_-]{27,}|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}|Bearer\s+[A-Za-z0-9._-]{16,}|(?:Authorization|X-API-Key|Api-Key|api_key)\s*["']?\s*[=:]\s*["'][^"']{6,}["']/gi },
   { kind: 'url', severity: 'LOW', re: /\bhttps?:\/\/[^\s"'`<>\\]{6,}/gi },
 ];
 

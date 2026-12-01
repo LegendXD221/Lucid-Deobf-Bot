@@ -47,7 +47,7 @@ export const SERVICES = [
     id: 'tokrascript', name: 'TokraScript (Luraph v14 numeric preset)', lang: 'lua', tier: TIER.FULL, engineFamily: 'luraph',
     versions: 'Luraph v14.x numeric preset (v14.1 → v14.4.x)',
     indicators: [
-      { re: /protected using Luraph Obfuscator v?(14\.[\d.]+)/i, weight: 45, version: 1, label: 'Luraph v14.x header' },
+      { re: /(?:protected|generated) using Luraph Obfuscator v?(14\.[\d.]+)/i, weight: 45, version: 1, label: 'Luraph v14.x header' },
       { re: /\blura\.ph/i, weight: 25, label: 'lura.ph domain reference' },
       { re: /--\s*Luraph/i, weight: 15, label: 'Luraph comment' },
     ],
@@ -60,6 +60,7 @@ export const SERVICES = [
       { re: /protected with MoonSec\s*V?3/i, weight: 60, label: 'MoonSec V3 header' },
       { re: /\bMoonSec\s*V3\b|\bMoonSecV3\b|\bMOSV3\b/i, weight: 40, label: 'MoonSec V3 token' },
       { re: /\bmoonsec_v3\b/i, weight: 45, label: 'moonsec_v3 token' },
+      { re: /e%0xf9c<0x7ce|e%0x2c98<0x164c|\bl\[e\]=0x1\b/, weight: 40, label: 'MoonSec V3 dispatcher signature' },
       { re: /\bmoonsec\b/i, weight: 10, label: 'moonsec mention' },
     ],
   },
@@ -122,7 +123,8 @@ export const SERVICES = [
     id: 'hercules', name: 'Hercules', lang: 'lua', tier: TIER.FULL, engineFamily: 'hercules',
     versions: 'V2.x (latest)',
     indicators: [
-      { re: /--[[-]\s*Hercules|protected by Hercules|Hercules\s*V?\d\.\d/i, weight: 55, label: 'Hercules header' },
+      { re: /--[[-]\s*Hercules|protected by Hercules|\[Obfuscated by Hercules|Hercules\s*V?\d\.\d/i, weight: 55, label: 'Hercules header' },
+      { re: /\bWrapState\s*\(\s*BcToState\s*\(|hercules-obfuscator\.xyz|\bhercules,v1,alpha\b/i, weight: 50, label: 'Hercules VM / signature' },
       { re: /\bHERCULES\b|\bHercules\b/i, weight: 20, label: 'Hercules mention' },
     ],
   },
@@ -182,10 +184,12 @@ export const SERVICES = [
   },
   {
     id: 'luarmor', name: 'LuArmor', lang: 'lua', tier: TIER.PARTIAL, engineFamily: null,
-    versions: 'LuArmor loader builds (_bsdata blob)',
+    versions: 'LuArmor loader builds (_bsdata / runtime whitelist client)',
     indicators: [
       { re: /\b_bsdata\d*\s*=/, weight: 60, label: '_bsdata loader blob' },
       { re: /Do not save this file/i, weight: 35, label: 'LuArmor loader banner' },
+      { re: /\bluraph_runtime1\s*\(|GetTutorialState\(\s*"nil nil |writefile\(\s*"luarmor-error-log\.txt"\s*\)/, weight: 55, label: 'LuArmor runtime client' },
+      { re: /[a-z]{1,3}\d-roblox-auth\.luarmor\.net|\bce_like_loadstring_fn\b|Kick\(\s*"\[Luarmor\]/, weight: 55, label: 'LuArmor auth / kick signature' },
     ],
   },
   {
