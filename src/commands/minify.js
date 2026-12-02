@@ -36,12 +36,12 @@ export default {
     }
     const savedPct = Math.max(0, Math.round((1 - result.data.length / Math.max(1, att.buffer.length)) * 100));
     return ctx.reply(codeToolReply({
-      title: '🗜️ Minified',
-      subtitle: `${result.passes.join(' • ')} (${savedPct}% smaller)`,
+      title: '✓ Minified',
+      subtitle: `${result.passes.join(' · ')} (${savedPct}% smaller)`,
       accent: BRAND.ok,
       factsRows: [
         { label: 'File', value: att.filename || 'code' },
-        { label: 'Before → After', value: `${fmtBytes(att.buffer.length)} → ${fmtBytes(result.data.length)}` },
+        { label: 'Output', value: `${fmtBytes(att.buffer.length)} → ${fmtBytes(result.data.length)}` },
       ],
       code: result.data.toString('utf8'),
       codeName: att.filename || 'minified.lua',

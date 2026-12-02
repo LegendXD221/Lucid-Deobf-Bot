@@ -27,16 +27,54 @@ import { logger } from '../logger.js';
 import { bumpJob } from '../keepalive.js';
 import { detectService } from '../detect.js';
 import { verifyCode } from '../validate.js';
+import { transformLuauToLua, repairInvalidEscapes } from '../luau-shim.js';
+import { beautifyCode } from '../postprocess.js';
+import { makeReadableLua, makeReadableJs } from '../readable.js';
 import { classifyStrings, kindLabel } from '../notable.js';
 import { record as recordEvidence } from '../antitamper/evidence.js';
 import { describe as dbDescribe, logDeobf, stat } from '../db.js';
 
-/** Classify one captured chunk: source (lua/js), bytecode, or data. */
+function makeSourceReadable(text, lang) {
+  let out = String(text || '');
+  try {
+    const b = beautifyCode(lang === 'js' ? 'chunk.js' : 'chunk.lua', Buffer.from(out, 'utf8'));
+    if (b.data && b.data.length) {
+      const candidate = b.data.toString('utf8');
+      if (verifyCode(candidate, { lang: lang === 'js' ? 'js' : 'lua', filename: 'chunk.lua' }).status === 'verified') {
+        out = candidate;
+      }
+    }
+  } catch { /* keep original */ }
+  try {
+    const r = (lang === 'js' ? makeReadableJs : makeReadableLua)(out);
+    if (r?.code && verifyCode(r.code, { lang: lang === 'js' ? 'js' : 'lua', filename: 'chunk.lua' }).status === 'verified') {
+      out = r.code;
+    }
+  } catch { /* keep current */ }
+  return out;
+}
+
+/** Classify one captured chunk: source (lua/luau/js), bytecode, or data. */
 function classifyChunkBasic(text) {
   if (text.charCodeAt(0) === 0x1b && text.startsWith('\x1bLua')) return { kind: 'bytecode', format: 'lua', text };
   if (text.startsWith('RSB1')) return { kind: 'bytecode', format: 'luau', text };
-  if (verifyCode(text, { lang: 'lua', filename: 'chunk.lua' }).status === 'verified') return { kind: 'source', lang: 'lua', text };
-  if (verifyCode(text, { lang: 'js', filename: 'chunk.js' }).status === 'verified') return { kind: 'source', lang: 'js', text };
+  if (verifyCode(text, { lang: 'lua', filename: 'chunk.lua' }).status === 'verified') {
+    return { kind: 'source', lang: 'lua', text: makeSourceReadable(text, 'lua') };
+  }
+  try {
+    const shimmed = transformLuauToLua(text);
+    let candidate = shimmed;
+    if (candidate && candidate !== text) {
+      const rep = repairInvalidEscapes(candidate);
+      if (rep.changed && rep.code) candidate = rep.code;
+      if (verifyCode(candidate, { lang: 'lua', filename: 'chunk.lua' }).status === 'verified') {
+        return { kind: 'source', lang: 'luau', text: makeSourceReadable(candidate, 'luau') };
+      }
+    }
+  } catch { /* not shimmable Luau */ }
+  if (verifyCode(text, { lang: 'js', filename: 'chunk.js' }).status === 'verified') {
+    return { kind: 'source', lang: 'js', text: makeSourceReadable(text, 'js') };
+  }
   return { kind: 'data', text };
 }
 
@@ -180,11 +218,11 @@ export async function runLogger(ctx, { lift = liftVM } = {}) {
   try {
     att = await getInputBuffer(ctx, { maxBytes: CONFIG.maxUploadBytes });
   } catch (e) {
-    await status.update(`❌ <@${ctx.userId}> couldn't download the input (${secs()}) — details below.`);
+    await status.update(`❌ <@${ctx.userId}> download failed (${secs()}) — details below.`);
     return ctx.send(errorReply('Download failed', String(e.message || e).slice(0, 300)));
   }
   if (att.error) {
-    await status.update(`❌ <@${ctx.userId}> no valid input — details below.`);
+    await status.update(`❌ <@${ctx.userId}> invalid input — details below.`);
     return ctx.send(errorReply('No input', att.error));
   }
 
@@ -280,7 +318,7 @@ export async function runLogger(ctx, { lift = liftVM } = {}) {
     } catch { /* db optional */ }
 
     logger.info({ name: att.filename, verdict: report.verdict, paste: paste?.id || null }, 'logger: recording complete');
-    await status.update(`✅ <@${ctx.userId}> recording complete in ${secs()} — the dump is below 👇`);
+    await status.update(`✅ <@${ctx.userId}> recording complete (${secs()})`);
     return ctx.send(loggerReply(report, paste, att.filename, ctx.prefix, Buffer.from(recordingText, 'utf8')));
   } catch (e) {
     bumpJob(false);

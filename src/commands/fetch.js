@@ -35,13 +35,13 @@ export default {
     const detLabel = det.best ? `${det.best.service.name} (${det.best.confidence}%)` : `Plain ${lang}`;
 
     return ctx.reply(codeToolReply({
-      title: '🌐 Fetched Script',
+      title: '◆ Fetched Source',
       subtitle: att.note || detLabel,
       accent: BRAND.info,
       factsRows: [
         { label: 'File', value: att.filename || 'fetched.lua' },
         { label: 'Size', value: fmtBytes(att.buffer.length) },
-        { label: 'Detected', value: detLabel },
+        { label: 'Signature', value: detLabel },
       ],
       code: att.buffer.toString('utf8'),
       codeName: att.filename || `fetched.${lang === 'js' ? 'js' : 'lua'}`,

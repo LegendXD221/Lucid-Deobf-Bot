@@ -65,11 +65,11 @@ export async function runDeobfJob(ctx, { commandName = 'deobf', forced = null } 
   try {
     att = await getInputBuffer(ctx, { maxBytes: CONFIG.maxUploadBytes });
   } catch (e) {
-    await status.update(`❌ <@${ctx.userId}> couldn't download the input (${secs()}) — details below.`);
+    await status.update(`❌ <@${ctx.userId}> download failed (${secs()}) — details below.`);
     return ctx.send(errorReply('Download failed', String(e.message || e).slice(0, 300)));
   }
   if (att.error) {
-    await status.update(`❌ <@${ctx.userId}> no valid input — details below.`);
+    await status.update(`❌ <@${ctx.userId}> invalid input — details below.`);
     return ctx.send(errorReply('No input', att.error));
   }
   if (att.filename && att.filename !== known) {
@@ -90,7 +90,7 @@ export async function runDeobfJob(ctx, { commandName = 'deobf', forced = null } 
         source: att.sourceUrl ? 'link' : 'upload',
       });
       logger.info({ name: att.filename, detected: result.detected?.id, cmd: commandName }, 'deobf: no recovery');
-      await status.update(`❌ <@${ctx.userId}> couldn't fully deobfuscate \`${att.filename}\` (${secs()}) — report below.`);
+      await status.update(`❌ <@${ctx.userId}> recovery incomplete (\`${att.filename}\`, ${secs()}) — report below.`);
       return ctx.send(failureReply(result, ctx.prefix));
     }
     let paste = null;
@@ -119,7 +119,7 @@ export async function runDeobfJob(ctx, { commandName = 'deobf', forced = null } 
       source: att.sourceUrl ? 'link' : 'upload',
     });
     logger.info({ name: att.filename, size: result.recoveredSize, paste: paste?.id || null, cmd: commandName }, 'deobf: success');
-    await status.update(`✅ <@${ctx.userId}> done in ${secs()} — your deobfuscated code is below 👇`);
+    await status.update(`✅ <@${ctx.userId}> complete (${secs()})`);
     return ctx.send(successReply(result, paste, att.filename, att.sourceUrl, att.note));
   } catch (e) {
     bumpJob(false);

@@ -56,6 +56,12 @@ export function transformLuauToLua(src) {
     const ta = stripTypeAnnotations(inSrc);
     if (ta.changed) inSrc = ta.code;
   } catch { /* same contract */ }
+  // Luau `const` declarations (`const x = ...`, `const function F(...)`)
+  // behave identically to `local` at runtime in Lua 5.3 / Fengari.
+  try {
+    const rc = rewriteConstDecls(inSrc);
+    if (rc.changed) inSrc = rc.code;
+  } catch { /* same contract */ }
   // v2.14.0 ORDER FIX — if-expressions MUST be rewritten before the
   // continue→goto block walk: a raw `if c then a else b` has NO `end`, so
   // every unconverted if-expression shifted the continue-walk's block stack
@@ -98,6 +104,25 @@ export function transformLuauToLua(src) {
  *  first (rewritten into valid Lua so pass-2 scans see clean expressions),
  *  then compound assignments re-scanned on the if-expr-rewritten source.
  *  @internal exported for diagnostics/tests */
+function hasOuterVararg(snippet) {
+  if (!snippet.includes('...')) return false;
+  const st = stripForScan(snippet);
+  let fnDepth = 0, pa = 0;
+  for (let i = 0; i < st.length; i += 1) {
+    const c = st[i];
+    if (c === '(') pa += 1;
+    else if (c === ')') { if (pa > 0) pa -= 1; }
+    else if (i === 0 || !/[A-Za-z0-9_.]/.test(st[i - 1])) {
+      if (st.startsWith('function', i) && !/[A-Za-z0-9_]/.test(st[i + 8] || '')) { fnDepth += 1; i += 7; continue; }
+      if (fnDepth > 0 && st.startsWith('if', i) && !/[A-Za-z0-9_]/.test(st[i + 2] || '')) { fnDepth += 1; i += 1; continue; }
+      if (fnDepth > 0 && st.startsWith('do', i) && !/[A-Za-z0-9_]/.test(st[i + 2] || '')) { fnDepth += 1; i += 1; continue; }
+      if (fnDepth > 0 && st.startsWith('end', i) && !/[A-Za-z0-9_]/.test(st[i + 3] || '')) { fnDepth -= 1; i += 2; continue; }
+    }
+    if (fnDepth === 0 && st.startsWith('...', i)) return true;
+  }
+  return false;
+}
+
 export function collectLuauEdits(src) {
   // PASS 1 — Luau if-expressions (expression position):
   //   `x = if c then a else b` → `x = (function() if c then return a else return b end end)()`
@@ -107,7 +132,7 @@ export function collectLuauEdits(src) {
   // seen in expression position by the recursive pass, then strip the prefix.
   const rw = (t) => (t && t.includes('if') ? transformLuauToLua(`=${t}`).slice(1) : t);
   for (const ie of findIfExprs(stripped1)) {
-    if (src.slice(ie.start, ie.end).includes('...')) continue; // IIFE cannot capture `...`
+    if (hasOuterVararg(src.slice(ie.start, ie.end))) continue; // IIFE cannot capture outer `...`
     let ok = true;
     const parts = ie.branches.map((b) => ({
       kw: b.kw,
@@ -198,6 +223,7 @@ export function hasLuauOnlyLiterals(src) {
     if (m[0].includes('_') || /^0[bB]/.test(m[0])) return true;
   }
   if (/\\u\{[0-9a-fA-F]+\}/.test(src)) return true;
+  if (/(?<![A-Za-z0-9_.:])\bconst\s+(?:function\b|[A-Za-z_])/.test(stripped)) return true;
   return /\bcontinue\b/.test(stripped);
 }
 
@@ -321,7 +347,7 @@ function isStatementContinue(stripped, at) {
   while (p > 0 && (stripped[p - 1] === ' ' || stripped[p - 1] === '\t')) p -= 1;
   if (p > 0) {
     const ch = stripped[p - 1];
-    if (ch === ';' || ch === '}' || ch === ')'
+    if (ch === ';' || ch === '}' || ch === ')' || ch === '\n' || ch === '\r'
       || ch === "'" || ch === '"' || ch === ']') {
       // ok — statement boundary (string end / long-bracket end)
     } else if (/[A-Za-z0-9_]/.test(ch)) {
@@ -578,6 +604,7 @@ function findIfExprs(stripped) {
 function scanUntilKeyword(s, from, kws, limit = 4096, nestedIf = false) {
   let depthSq = 0, depthCu = 0, depthPa = 0;
   let depthIf = 0;
+  let stmtDepth = 0; // tracks inner `function(...) ... end` bodies inside exprs
   let i = from;
   const stop = Math.min(s.length, from + limit);
   while (i < stop) {
@@ -589,22 +616,42 @@ function scanUntilKeyword(s, from, kws, limit = 4096, nestedIf = false) {
     else if (c === '(') depthPa += 1;
     else if (c === ')') { if (depthPa === 0) return null; depthPa -= 1; }
     else if (depthSq === 0 && depthCu === 0 && depthPa === 0) {
-      if (nestedIf && c === 'i' && s.startsWith('if', i) && !/[A-Za-z0-9_]/.test(s[i + 2] || '')) {
+      if (stmtDepth > 0) {
+        if (i === 0 || !/[A-Za-z0-9_.]/.test(s[i - 1])) {
+          if (s.startsWith('function', i) && !/[A-Za-z0-9_]/.test(s[i + 8] || '')) { stmtDepth += 1; i += 8; continue; }
+          if (s.startsWith('if', i) && !/[A-Za-z0-9_]/.test(s[i + 2] || '')) {
+            // inside a function body, check if expression-if? Lua statement `if` pairs with `end`.
+            stmtDepth += 1; i += 2; continue;
+          }
+          if (s.startsWith('do', i) && !/[A-Za-z0-9_]/.test(s[i + 2] || '')) { stmtDepth += 1; i += 2; continue; }
+          if (s.startsWith('end', i) && !/[A-Za-z0-9_]/.test(s[i + 3] || '')) { stmtDepth -= 1; i += 3; continue; }
+        }
+        i += 1;
+        continue;
+      }
+      if ((i === 0 || !/[A-Za-z0-9_.]/.test(s[i - 1])) && c === 'f' && s.startsWith('function', i) && !/[A-Za-z0-9_]/.test(s[i + 8] || '')) {
+        stmtDepth += 1;
+        i += 8;
+        continue;
+      }
+      if (nestedIf && (i === 0 || !/[A-Za-z0-9_.]/.test(s[i - 1])) && c === 'i' && s.startsWith('if', i) && !/[A-Za-z0-9_]/.test(s[i + 2] || '')) {
         depthIf += 1;
         i += 2;
         continue;
       }
-      for (const kw of kws) {
-        if (s.startsWith(kw, i) && !/[A-Za-z0-9_]/.test(s[i + kw.length] || '')) {
-          // keywords belonging to a nested if-expression are consumed instead
-          // of terminating the scan (`then`/`elseif` keep it open, `else`
-          // closes the innermost nested if)
-          if (depthIf > 0 && (kw === 'else' || kw === 'elseif' || kw === 'then')) {
-            if (kw === 'else') depthIf -= 1;
-            i += kw.length;
-            break;
+      if (i === 0 || !/[A-Za-z0-9_.]/.test(s[i - 1])) {
+        for (const kw of kws) {
+          if (s.startsWith(kw, i) && !/[A-Za-z0-9_]/.test(s[i + kw.length] || '')) {
+            // keywords belonging to a nested if-expression are consumed instead
+            // of terminating the scan (`then`/`elseif` keep it open, `else`
+            // closes the innermost nested if)
+            if (depthIf > 0 && (kw === 'else' || kw === 'elseif' || kw === 'then')) {
+              if (kw === 'else') depthIf -= 1;
+              i += kw.length;
+              break;
+            }
+            return { end: i, kw };
           }
-          return { end: i, kw };
         }
       }
     }
@@ -662,7 +709,16 @@ function stripForScan(src) {
     if (c === "'" || c === '"') {
       let j = i + 1;
       while (j < n) {
-        if (src[j] === '\\') { j += 2; continue; }
+        if (src[j] === '\\') {
+          if (src[j + 1] === 'z') {
+            j += 2;
+            while (j < n && (src[j] === ' ' || src[j] === '\t' || src[j] === '\r' || src[j] === '\n')) j += 1;
+            continue;
+          }
+          if (src[j + 1] === '\r' && src[j + 2] === '\n') { j += 3; continue; }
+          j += 2;
+          continue;
+        }
         if (src[j] === c) { j += 1; break; }
         if (src[j] === '\n') break; // unterminated — bail, leave as-is
         j += 1;
@@ -734,8 +790,15 @@ function matchLhs(s, at) {
       let k = i;
       while (k > 0 && /[A-Za-z0-9_]/.test(s[k - 1])) k -= 1;
       i = k;
-      while (i > 0 && s[i - 1] === ' ') { i -= 1; hadSpace = true; }
-      if (i > 0 && s[i - 1] === '.') { i -= 1; continue; }
+      let j = i;
+      let dotSpace = false;
+      while (j > 0 && s[j - 1] === ' ') { j -= 1; dotSpace = true; }
+      if (j > 0 && s[j - 1] === '.') {
+        if (s[j - 2] === '.' && s[j - 3] === '.') break; // previous statement ended with vararg `...`
+        if (dotSpace) hadSpace = true;
+        i = j - 1;
+        continue;
+      }
       break;
     }
     if (c === ']') {
@@ -762,7 +825,10 @@ function matchLhs(s, at) {
       if (/[\w)\]"\']\s*["']/.test(inner)) return null; // string-literal call
       if (/:\s*[A-Za-z_]\w*\s*[({"']/.test(inner)) return null; // method call
       while (i > 0 && s[i - 1] === ' ') { i -= 1; hadSpace = true; }
-      if (i > 0 && s[i - 1] === '.') { i -= 1; continue; }
+      if (i > 0 && s[i - 1] === '.') {
+        if (s[i - 2] === '.' && s[i - 3] === '.') break; // previous statement ended with vararg `...`
+        i -= 1; continue;
+      }
       continue; // consume the root identifier / another suffix next
     }
     if (c === ')') {
@@ -788,8 +854,15 @@ function matchLhs(s, at) {
       while (j > 0 && s[j - 1] === ' ') j -= 1;
       if (j > 0 && /[A-Za-z0-9_]/.test(s[j - 1])) return null; // `f(C)[k]` — call result
       i = j;
-      while (i > 0 && s[i - 1] === ' ') { i -= 1; hadSpace = true; }
-      if (i > 0 && s[i - 1] === '.') { i -= 1; continue; }
+      let dj = i;
+      let dotSpace = false;
+      while (dj > 0 && s[dj - 1] === ' ') { dj -= 1; dotSpace = true; }
+      if (dj > 0 && s[dj - 1] === '.') {
+        if (s[dj - 2] === '.' && s[dj - 3] === '.') break; // previous statement ended with vararg `...`
+        if (dotSpace) hadSpace = true;
+        i = dj - 1;
+        continue;
+      }
       break; // `(C)` root consumed — a complete var
     }
     return null;
@@ -818,6 +891,7 @@ function matchRhs(s, from, maxChars = 0) {
   let depthSq = 0;
   let depthCu = 0;
   let depthPa = 0;
+  let stmtDepth = 0;
   let i = from;
   while (i < s.length && s[i] === ' ') i += 1; // skip leading spaces
   const stop = maxChars > 0 ? Math.min(s.length, from + maxChars) : s.length;
@@ -828,12 +902,27 @@ function matchRhs(s, from, maxChars = 0) {
     else if (c === '{') depthCu += 1;
     else if (c === '}') { if (depthCu === 0) break; depthCu -= 1; }
     else if (c === '(') depthPa += 1;
-    else if (c === ')') { if (depthPa === 0) break; depthPa -= 1; }
+    else if (c === ')') { if (depthPa === 0 && stmtDepth === 0) break; if (depthPa > 0) depthPa -= 1; }
     else if (c === "'" || c === '"') {
       // skip string literal
       i += 1;
       while (i < s.length && s[i] !== c) { if (s[i] === '\\') i += 1; i += 1; }
     } else if (depthPa === 0 && depthSq === 0 && depthCu === 0) {
+      if (stmtDepth > 0) {
+        if (i === 0 || !/[A-Za-z0-9_.]/.test(s[i - 1])) {
+          if (s.startsWith('function', i) && !/[A-Za-z0-9_]/.test(s[i + 8] || '')) { stmtDepth += 1; i += 8; continue; }
+          if (s.startsWith('if', i) && !/[A-Za-z0-9_]/.test(s[i + 2] || '')) { stmtDepth += 1; i += 2; continue; }
+          if (s.startsWith('do', i) && !/[A-Za-z0-9_]/.test(s[i + 2] || '')) { stmtDepth += 1; i += 2; continue; }
+          if (s.startsWith('end', i) && !/[A-Za-z0-9_]/.test(s[i + 3] || '')) { stmtDepth -= 1; i += 3; continue; }
+        }
+        i += 1;
+        continue;
+      }
+      if ((i === 0 || !/[A-Za-z0-9_.]/.test(s[i - 1])) && c === 'f' && s.startsWith('function', i) && !/[A-Za-z0-9_]/.test(s[i + 8] || '')) {
+        stmtDepth += 1;
+        i += 8;
+        continue;
+      }
       if (c === ',' || c === ';' || c === '\n') break;
       if (c === ' ' && i + 1 < s.length && /[A-Za-z0-9_]/.test(s[i + 1])) {
         // space followed by identifier: statement boundary UNLESS the chunk
@@ -843,22 +932,12 @@ function matchRhs(s, from, maxChars = 0) {
         const word = s.slice(i + 1, j);
         if (/^(then|do|end|and|or|until|elseif|else)$/.test(word)) break;
         // an identifier right after a complete operand ends the expression
-        const prev = s.slice(from, i).trimEnd().slice(-1);
-        if (!/[+\-*/%^#~<>=,(.[]/.test(prev)) break;
+        const headTrim = s.slice(from, i).trimEnd();
+        const prev = headTrim.slice(-1);
+        const prevWord = /([A-Za-z_][A-Za-z0-9_]*)$/.exec(headTrim)?.[1];
+        if (prevWord !== 'not' && prevWord !== 'and' && prevWord !== 'or' && !/[+\-*/%^#~<>=,(.[:]/.test(prev)) break;
       }
-      // v2.18.0: an identifier right after a CLOSER (`)for`, `]end`) is a
-      // statement boundary — `(expr)name` is never a valid expression
-      // continuation. One-liner obfuscator output juxtaposes statements
-      // without separators; without this rule the scan walked INTO the next
-      // statement and the wrap paren split keywords mid-word.
       if (/[A-Za-z_]/.test(c) && i > from && /[)\]}]/.test(s[i - 1])) break;
-      // v2.18.0: keyword-prefix breaks require a LEFT word boundary — the
-      // `or` inside `for` (and `end` inside any identifier) must not break
-      // the scan. Verified live: SomeCoolObfuscator's 879KB one-liner has
-      // `...=(-492372-(-492372))for i,F in pairs(...)` — the old check broke
-      // INSIDE the word `for`, the wrap paren then split it into `f)or` and
-      // the whole transform emitted unbalanced parens (`')' expected near
-      // 'K'`).
       if (i === 0 || !/[A-Za-z0-9_]/.test(s[i - 1])) {
         if (/^(then|do)\b/.test(s.slice(i, i + 5))) break;
         if (/^end\b/.test(s.slice(i, i + 4))) break;
@@ -1182,4 +1261,27 @@ export function stripTypeAnnotations(src) {
     applied += 1;
   }
   return { changed: applied > 0, code: out, count: applied };
+}
+
+/** Rewrite Luau `const` declarations (`const x = …`, `const function f(…)`)
+ *  to `local` outside strings and comments using 1:1 stripped scan. */
+export function rewriteConstDecls(src) {
+  if (!/\bconst\b/.test(src)) return { changed: false, code: src, count: 0 };
+  const stripped = stripForScan(src);
+  const re = /(?<![A-Za-z0-9_.:])\bconst\s+(?:function\b|[A-Za-z_])/g;
+  const edits = [];
+  let m;
+  while ((m = re.exec(stripped))) {
+    const start = m.index;
+    if (src.slice(start, start + 5) === 'const') {
+      edits.push({ start, end: start + 5, replacement: 'local' });
+    }
+  }
+  if (!edits.length) return { changed: false, code: src, count: 0 };
+  let out = src;
+  for (let k = edits.length - 1; k >= 0; k--) {
+    const e = edits[k];
+    out = out.slice(0, e.start) + e.replacement + out.slice(e.end);
+  }
+  return { changed: true, code: out, count: edits.length };
 }

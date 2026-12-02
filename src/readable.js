@@ -305,10 +305,10 @@ function collectNamePreferences(src, ids) {
     { re: new RegExp(`\\b(${idAlt})\\.Name\\s*=\\s*"([^"\\\\]{1,64})"`, 'g'), lc: false },
     // v0 = Instance.new("ScreenGui") — class-based fallback, lcfirst
     { re: new RegExp(`\\b(${idAlt})\\s*=\\s*Instance\\.new\\(\\s*"([^"\\\\]{1,64})"\\s*\\)`, 'g'), lc: true },
-    // v0 = game:GetService("Players") — contextual naming (basicbeautify)
-    { re: new RegExp(`\\b(${idAlt})\\s*=\\s*game:GetService\\(\\s*"([^"\\\\]{1,64})"\\s*\\)`, 'g'), lc: true },
+    // v0 = game:GetService("Players") or obj.GetService(obj, "Players")
+    { re: new RegExp(`\\b(${idAlt})\\s*=\\s*[A-Za-z_][A-Za-z0-9_.]*[:.]GetService\\(\\s*(?:[A-Za-z_][A-Za-z0-9_]*\\s*,\\s*)?"([^"\\\\]{1,64})"\\s*\\)`, 'g'), lc: true },
     // v0 = x:WaitForChild("Humanoid") / FindFirstChild / FindFirstChildOfClass
-    { re: new RegExp(`\\b(${idAlt})\\s*=\\s*[A-Za-z_][A-Za-z0-9_.]*:(?:WaitForChild|FindFirstChild|FindFirstChildOfClass)\\(\\s*"([^"\\\\]{1,64})"\\s*\\)`, 'g'), lc: true },
+    { re: new RegExp(`\\b(${idAlt})\\s*=\\s*[A-Za-z_][A-Za-z0-9_.]*[:.](?:WaitForChild|FindFirstChild|FindFirstChildOfClass)\\(\\s*(?:[A-Za-z_][A-Za-z0-9_]*\\s*,\\s*)?"([^"\\\\]{1,64})"\\s*\\)`, 'g'), lc: true },
     // v0 = Players.LocalPlayer → localPlayer
     { re: new RegExp(`\\b(${idAlt})\\s*=\\s*[A-Za-z_][A-Za-z0-9_.]*\\.(LocalPlayer)\\b`, 'g'), fn: () => 'localPlayer' },
     // v0 = Vector3.new(...) / Color3.* / UDim2.* / CFrame.*
@@ -338,12 +338,20 @@ function collectNamePreferences(src, ids) {
  * gated on luaparse accepting the file. Renaming only engages when the file is
  * clearly machine-named (≥ 15 machine ids) so hand-written `l1` never moves.
  */
+function maskLuauContinueForParse(src) {
+  return mapSegments(src, ['code'], (seg) => seg.replace(/\bcontinue\b(?=[ \t]*(?:;|elseif\b|else\b|end\b|until\b|\r|\n|$))/g, 'break   '));
+}
+
 function renameMachineNames(src) {
   let ast = null;
   try {
     ast = luaparse.parse(src, { luaVersion: '5.1', ranges: false });
   } catch {
-    return src; // Luau or unsupported syntax — rename pass refuses, by design
+    try {
+      ast = luaparse.parse(maskLuauContinueForParse(src), { luaVersion: '5.3', ranges: false });
+    } catch {
+      return src; // Luau or unsupported syntax — rename pass refuses, by design
+    }
   }
   if (!ast) return src;
 

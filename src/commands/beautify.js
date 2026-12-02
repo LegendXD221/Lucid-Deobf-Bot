@@ -36,8 +36,8 @@ export default {
       return ctx.reply(errorReply('Nothing to beautify', 'I could not recognize this as Lua or JavaScript code, or it is already well-formatted.'));
     }
     return ctx.reply(codeToolReply({
-      title: '✨ Beautified',
-      subtitle: result.passes.join(' • '),
+      title: '✓ Beautified',
+      subtitle: result.passes.join(' · '),
       factsRows: [
         { label: 'File', value: att.filename || 'code' },
         { label: 'Size', value: fmtBytes(att.buffer.length) },

@@ -65,9 +65,9 @@ export function v2(containers, { files = [], ephemeral = false } = {}) {
 }
 
 const TIER_LABEL = {
-  [TIER.FULL]: '🟢 Full Recovery',
-  [TIER.PARTIAL]: '🟡 Partial Recovery',
-  [TIER.DETECT]: '⚪ Detect Only',
+  [TIER.FULL]: '✓ Full Recovery',
+  [TIER.PARTIAL]: '◐ Partial Recovery',
+  [TIER.DETECT]: '○ Detect Only',
 };
 
 export function confidenceBar(pct) {
@@ -118,7 +118,7 @@ function fmtUptime(s) {
 /** Brand header section (with bot avatar thumbnail when available). */
 function brandHeader(c, title, subtitle, client) {
   const avatar = client?.user?.displayAvatarURL?.({ size: 128 });
-  const text = `## ${title}\n-# ${subtitle}`;
+  const text = subtitle ? `## ${title}\n-# ${subtitle}` : `## ${title}`;
   if (avatar) {
     c.addSectionComponents(
       new SectionBuilder()
@@ -130,11 +130,11 @@ function brandHeader(c, title, subtitle, client) {
   }
 }
 
-/** Uniform facts block — crisp `▸ **Label** · value` rows. */
+/** Uniform facts block — crisp `**Label** · value` rows. */
 function facts(c, rows) {
   const body = rows.filter(Boolean).map((r) => {
     const { label, value } = r;
-    return `▸ **${label}** · ${value}`;
+    return `**${label}** · ${value}`;
   }).join('\n');
   if (!body) return;
   c.addTextDisplayComponents(T(body));
@@ -143,32 +143,32 @@ function facts(c, rows) {
 // ---- help -------------------------------------------------------------------
 
 export function helpReply(prefix, client) {
-  const highlights = SERVICES.slice(0, 10).map((s) => s.name).join(' • ');
+  const highlights = SERVICES.slice(0, 10).map((s) => s.name).join(' · ');
   const card = container(BRAND.color, (c) => {
-    brandHeader(c, '⚡ Lucid Deobf — Command Center',
-      'Send an obfuscated file or paste link — get clean, verified source code back.', client);
+    brandHeader(c, '◆ Lucid Deobf',
+      'Clean, syntax-verified source recovery for Lua, Luau, and JavaScript.', client);
     c.addSeparatorComponents(SEP());
     c.addTextDisplayComponents(T([
-      '**🔓 Deobfuscation**',
-      `▸ **\`${prefix}deobf\`** \`<file | link>\` — full multi-stage pipeline → pure code + Pastefy`,
-      `▸ **\`${prefix}lph\` \`${prefix}ms3\` \`${prefix}ms2\` \`${prefix}l\` +${Math.max(0, SERVICE_COMMANDS.length - 4)} more** — targeted lifters (\`${prefix}families\`)`,
-      `▸ **\`${prefix}detect\`** \`<file | link>\` — identify obfuscator + confidence score`,
+      '**Recovery & Detection**',
+      `\`${prefix}deobf\` \`<file | link>\` — full multi-layer pipeline → clean code & Pastefy`,
+      `\`${prefix}lph\` \`${prefix}ms3\` \`${prefix}ms2\` \`${prefix}l\` +${Math.max(0, SERVICE_COMMANDS.length - 4)} more — targeted lifters (\`${prefix}families\`)`,
+      `\`${prefix}detect\` \`<file | link>\` — signature detection & confidence breakdown`,
       '',
-      '**🛡️ Security & Recon**',
-      `▸ **\`${prefix}scan\`** \`<file | link>\` — scan for webhooks, IP loggers, stealers & loaders`,
-      `▸ **\`${prefix}strings\`** \`<file | link>\` — extract & classify notable string constants`,
-      `▸ **\`${prefix}fetch\`** \`<link>\` — fetch raw script from any paste/repo URL`,
+      '**Security & Recon**',
+      `\`${prefix}scan\` \`<file | link>\` — audit webhooks, token stealers, IP loggers & loaders`,
+      `\`${prefix}strings\` \`<file | link>\` — extract & filter unique string constants`,
+      `\`${prefix}fetch\` \`<link>\` — download raw source from supported paste/repo URLs`,
       '',
-      '**🧰 Code Tools & Obfuscator**',
-      `▸ **\`${prefix}beautify\`** / **\`${prefix}minify\`** \`<file | link>\` — reformat or compact Lua/JS`,
-      `▸ **\`${prefix}obf\`** \`<file | link>\` — Xfuscator Lua packer (v1 / v2 / v2.1)`,
-      `▸ **\`${prefix}paste\`** \`<file | text>\` — upload directly to Pastefy`,
+      '**Code Utilities**',
+      `\`${prefix}beautify\` · \`${prefix}minify\` \`<file | link>\` — format or compact Lua / JS`,
+      `\`${prefix}obf\` \`<file | link>\` — Xfuscator Lua packer (v1 / v2 / v2.1)`,
+      `\`${prefix}paste\` \`<file | text>\` — publish source to Pastefy`,
       '',
-      '**📊 Bot & Account**',
-      `▸ **\`${prefix}stats\`** • **\`${prefix}history\`** • **\`${prefix}ping\`** • **\`${prefix}invite\`**`,
+      '**Status & Info**',
+      `\`${prefix}stats\` · \`${prefix}history\` · \`${prefix}ping\` · \`${prefix}invite\``,
     ].join('\n')));
     c.addSeparatorComponents(SEP());
-    c.addTextDisplayComponents(T(`**Supported Obfuscators** (${SERVICES.length} total)\n${highlights} • *see \`${prefix}families\`*`));
+    c.addTextDisplayComponents(T(`-# **${SERVICES.length} Supported Families** — ${highlights} · full index: \`${prefix}families\``));
   });
   return v2([card]);
 }
@@ -176,19 +176,17 @@ export function helpReply(prefix, client) {
 // ---- families / supported ---------------------------------------------------
 
 /**
- * The supported-commands card — EXACT user-specified format: one line per
- * dedicated service command, then the usage line. Single source of truth is
- * src/service-catalog.js (the same table drives the command definitions).
+ * The supported-commands card — lists every dedicated service command from
+ * src/service-catalog.js and its usage syntax.
  */
 export function familiesReply(prefix) {
   const card = container(BRAND.color, (c) => {
-    brandHeader(c, '🗂 Supported services',
-      `${SERVICE_COMMANDS.length} dedicated commands — every service has its own`, null);
+    brandHeader(c, '◆ Supported Services',
+      `${SERVICE_COMMANDS.length} dedicated lifters · auto-detection active on ${prefix}deobf`, null);
     c.addSeparatorComponents(SEP());
     c.addTextDisplayComponents(T(serviceCommandLines(prefix).join('\n')));
     c.addSeparatorComponents(SEP());
-    c.addTextDisplayComponents(T(`**${serviceUsageLine(prefix)}**`));
-    c.addTextDisplayComponents(T(`-# Auto-detect still works everywhere: \`${prefix}deobf\` / \`${prefix}detect\` with any file or link.`));
+    c.addTextDisplayComponents(T(`**${serviceUsageLine(prefix)}**\n-# Auto-detect remains available on \`${prefix}deobf\` and \`${prefix}detect\`.`));
   });
   return v2([card]);
 }
@@ -198,23 +196,23 @@ export function familiesReply(prefix) {
 const LOGGER_VERDICTS = {
   source: {
     title: 'decrypted source captured at load()',
-    detail: 'The script decrypted its REAL code and handed it to load()/loadstring() inside the dumper sandbox — the recording contains the complete original source. Run `.deobf` on the original file for the polished pipeline delivery.',
+    detail: 'The script decrypted its payload and passed it to load()/loadstring() inside the sandbox. Full source is included in the recording.',
   },
   bytecode: {
     title: 'decrypted bytecode captured at load()',
-    detail: 'The obfuscator compiled its payload and handed raw bytecode to load() — that chunk is in the recording. Run `.deobf` on the original to engage the full VM devirtualization chain.',
+    detail: 'The script compiled its payload and passed raw bytecode to load(). Run `.deobf` on the original file to engage bytecode lifting.',
   },
   pool: {
     title: 'decrypted string pool recorded',
-    detail: 'The VM decrypted its constant pool inside the sandbox — every recovered string is in the recording. The code itself stays behind the VM; `.deobf` engages behavioral lifting for that.',
+    detail: 'Constant tables decrypted inside the sandbox. Control flow remains inside the VM — run `.deobf` for behavioral lifting.',
   },
   clean: {
     title: 'script ran clean — nothing sensitive recorded',
-    detail: 'The script executed in the dumper sandbox but recorded no chunks, pool or URLs — it may be plain code, or its payload needs an environment the offline jail does not fake. Run `.deobf` for the full pipeline, or run it in a live dumper environment and send the recorded output back here.',
+    detail: 'Execution completed cleanly with no load() chunks, pools, or URLs emitted. Run `.deobf` for full static & VM analysis.',
   },
   norecord: {
     title: 'VM did not reach its payload',
-    detail: 'The jailed run halted before the payload decrypted (anti-tamper or time-gate). This is exactly what the Environment Logger workflow is for: run the script in a live dumper tool, then send the recorded output back with `.deobf`.',
+    detail: 'Execution halted early behind an anti-tamper or environment check. Run the script in a live dumper or try `.deobf`.',
   },
 };
 
@@ -226,46 +224,45 @@ export function loggerReply(report, paste, filename, prefix, fileBuffer = null) 
     ? BRAND.ok
     : report.verdict === 'pool' ? BRAND.color : BRAND.warn;
   const card = container(accent, (c) => {
-    brandHeader(c, '🎚 Environment Logger — recording', v.title, null);
+    brandHeader(c, '◆ Environment Logger', v.title, null);
     c.addSeparatorComponents(SEP());
     facts(c, [
       { label: 'File', value: `${clamp(filename || 'input.lua', 60)}` },
-      { label: 'Signature', value: report.signature || 'no known signature' },
-      { label: 'VM run', value: report.ran ? 'completed inside the jailed dumper sandbox' : `halted early${report.runError ? ` — ${clamp(report.runError, 120)}` : ''}` },
-      { label: 'load() chunks', value: `${report.counts.total} captured — ${report.counts.sources} source, ${report.counts.bytecode} bytecode, ${report.counts.data} data` },
-      { label: 'Pool strings', value: `${report.strings.kept.length} decrypted${report.strings.dropped ? ` (${report.strings.dropped} noise fragments filtered)` : ''}` },
-      { label: 'URLs seen', value: String(report.urls.length) },
-      // v2.25.0 env logger V2: global-env access record + notable strings
-      { label: 'Globals touched', value: `${report.env?.reads?.length || 0} read${report.env?.writes?.length ? ` · ${report.env.writes.length} written` : ''}${report.env?.readTotal ? ` (${report.env.readTotal} hits)` : ''}` },
-      { label: 'Notable strings', value: report.notable?.length ? `${report.notable.length} flagged${report.notable.some((x) => x.kind === 'webhook' || x.kind === 'token') ? ' — ⚠️ credential/exfil markers' : ''}` : 'none flagged' },
+      { label: 'Signature', value: report.signature || 'none' },
+      { label: 'Sandbox', value: report.ran ? 'completed inside jailed VM' : `halted early${report.runError ? ` · ${clamp(report.runError, 120)}` : ''}` },
+      { label: 'Chunks', value: `${report.counts.total} captured (${report.counts.sources} source · ${report.counts.bytecode} bytecode · ${report.counts.data} data)` },
+      { label: 'Strings', value: `${report.strings.kept.length} decrypted${report.strings.dropped ? ` (${report.strings.dropped} noise filtered)` : ''}` },
+      { label: 'URLs', value: String(report.urls.length) },
+      { label: 'Env access', value: `${report.env?.reads?.length || 0} read${report.env?.writes?.length ? ` · ${report.env.writes.length} written` : ''}${report.env?.readTotal ? ` (${report.env.readTotal} hits)` : ''}` },
+      { label: 'Notable', value: report.notable?.length ? `${report.notable.length} flagged${report.notable.some((x) => x.kind === 'webhook' || x.kind === 'token') ? ' — ! credential/exfil markers' : ''}` : 'none' },
     ]);
     if (report.notable?.length) {
       c.addSeparatorComponents(SEP());
       c.addTextDisplayComponents(T([
-        '**Notable strings** (safety-relevant first)',
-        ...report.notable.slice(0, 6).map((x) => `• \`${kindLabel(x.kind)}\` — ${clamp(x.s.replace(/\s+/g, ' '), 110)}`),
+        '**Notable strings**',
+        ...report.notable.slice(0, 6).map((x) => `· \`${kindLabel(x.kind)}\` — ${clamp(x.s.replace(/\s+/g, ' '), 110)}`),
       ].join('\n')));
     }
     if (report.env?.reads?.length || report.env?.writes?.length) {
       c.addSeparatorComponents(SEP());
       c.addTextDisplayComponents(T([
         '**Global-env access**',
-        report.env.reads.length ? `• reads: ${report.env.reads.slice(0, 8).map((r) => `\`${r.n}\``).join(', ')}` : null,
-        report.env.writes.length ? `• writes: ${report.env.writes.slice(0, 8).map((w) => `\`${w.n}\``).join(', ')}` : null,
+        report.env.reads.length ? `· reads: ${report.env.reads.slice(0, 8).map((r) => `\`${r.n}\``).join(', ')}` : null,
+        report.env.writes.length ? `· writes: ${report.env.writes.slice(0, 8).map((w) => `\`${w.n}\``).join(', ')}` : null,
       ].filter(Boolean).join('\n')));
     }
     if (report.urls.length) {
       c.addSeparatorComponents(SEP());
       c.addTextDisplayComponents(T([
         '**URLs recorded**',
-        ...report.urls.slice(0, 6).map((u) => `• ${clamp(u, 120)}`),
+        ...report.urls.slice(0, 6).map((u) => `· ${clamp(u, 120)}`),
       ].join('\n')));
     }
     c.addSeparatorComponents(SEP());
-    c.addTextDisplayComponents(T(`**What this means** ${v.detail}`));
+    c.addTextDisplayComponents(T(`-# ${v.detail}`));
     if (paste) {
       c.addActionRowComponents(linkRow([
-        { label: '🧾 Open recording', url: paste.url },
+        { label: 'View Recording', url: paste.url },
         { label: 'Raw', url: paste.rawUrl },
       ]));
     }
@@ -274,13 +271,13 @@ export function loggerReply(report, paste, filename, prefix, fileBuffer = null) 
       if (fileBuffer.length <= MAX_DISCORD_ATTACHMENT) {
         files.push(new AttachmentBuilder(fileBuffer, { name: outName }));
         c.addFileComponents(new FileBuilder().setURL(`attachment://${outName}`));
-        if (!paste) c.addTextDisplayComponents(T('-# Pastefy upload failed — the recording is delivered as the attached file instead.'));
+        if (!paste) c.addTextDisplayComponents(T('-# Pastefy upload unavailable — full recording attached above.'));
       } else if (paste) {
-        c.addTextDisplayComponents(T('-# Recording exceeds Discord 8 MB attachment limit — full dump is in the Pastefy link above.'));
+        c.addTextDisplayComponents(T('-# Recording exceeds Discord 8 MB upload limit — full dump available via Pastefy.'));
       } else {
         files.push(new AttachmentBuilder(fileBuffer.subarray(0, SAFE_TRUNC_SLICE), { name: outName }));
         c.addFileComponents(new FileBuilder().setURL(`attachment://${outName}`));
-        c.addTextDisplayComponents(T('-# Pastefy failed and recording exceeded 8 MB — attached first 7.9 MB.'));
+        c.addTextDisplayComponents(T('-# Pastefy unavailable and recording exceeded 8 MB — attached first 7.9 MB.'));
       }
     }
   });
@@ -292,12 +289,12 @@ export function loggerReply(report, paste, filename, prefix, fileBuffer = null) 
 export function detectionReply(detected, meta, prefix) {
   const { sizeLabel, fileLabel } = meta || {};
   const sourceRow = meta?.sourceUrl
-    ? `**Source** ${clamp(meta.sourceUrl, 120)}`
+    ? { label: 'Source', value: clamp(meta.sourceUrl, 120) }
     : null;
 
   if (detected.id === 'unknown' || !detected.confidence) {
     const card = container(BRAND.warn, (c) => {
-      brandHeader(c, '🔎 Detection report', 'No known obfuscator signature', null);
+      brandHeader(c, '◆ Detection Report', 'No matching obfuscator signature', null);
       c.addSeparatorComponents(SEP());
       facts(c, [
         { label: 'File', value: clamp(fileLabel || '—', 60) },
@@ -306,53 +303,46 @@ export function detectionReply(detected, meta, prefix) {
         sourceRow,
       ]);
       c.addSeparatorComponents(SEP());
-      c.addTextDisplayComponents(T([
-        '**What this means**',
-        'It may be plain code, a custom/unknown obfuscator, or packed with an unsupported scheme.',
-        '',
-        '**Next step**',
-        `Run \`${prefix}deobf\` on the same file — the auto pipeline handles unknown formats.`,
-      ].join('\n')));
+      c.addTextDisplayComponents(T(`-# File may be plain code, a custom packer, or an unrecognized build. Run \`${prefix}deobf\` to attempt automatic recovery.`));
     });
     return v2([card]);
   }
 
   const pct = detected.confidence;
   const card = container(BRAND.color, (c) => {
-    brandHeader(c, '🔎 Detection report',
-      `${detected.name}${detected.version ? ` ${detected.version}` : ''} — ${pct}% confidence`, null);
+    brandHeader(c, '◆ Detection Report',
+      `${detected.name}${detected.version ? ` ${detected.version}` : ''} · ${pct}% confidence`, null);
     c.addSeparatorComponents(SEP());
     facts(c, [
       { label: 'Confidence', value: `\`${confidenceBar(pct)}\` ${pct}%` },
-      { label: 'Recovery tier', value: TIER_LABEL[detected.tier] || '◐ partial recovery' },
+      { label: 'Tier', value: TIER_LABEL[detected.tier] || '◐ Partial Recovery' },
       { label: 'Language', value: detected.lang || '—' },
-      { label: 'File', value: `${clamp(fileLabel || '—', 40)}${sizeLabel ? ` • ${sizeLabel}` : ''}` },
+      { label: 'File', value: `${clamp(fileLabel || '—', 40)}${sizeLabel ? ` · ${sizeLabel}` : ''}` },
       sourceRow,
     ]);
     if (meta?.layers?.multi) {
       c.addSeparatorComponents(SEP());
       c.addTextDisplayComponents(T([
-        '**🧅 Multi-layer obfuscation detected**',
+        '**Multi-Layer Stack Detected**',
         `${clamp(meta.layers.summary, 300)}`,
-        '',
-        `The deobf pipeline peels these one at a time — run \`${prefix}deobf\` and each layer is stripped until plain code remains.`,
+        `-# \`${prefix}deobf\` peels each wrapper layer sequentially.`,
       ].join('\n')));
     }
     if (detected.evidence?.length) {
       c.addSeparatorComponents(SEP());
       c.addTextDisplayComponents(T([
         '**Evidence**',
-        ...detected.evidence.map((x) => `• ${x}`),
+        ...detected.evidence.map((x) => `· ${x}`),
       ].join('\n')));
     }
     const others = (detected.candidates || []).slice(1, 4)
-      .map((cc) => `• ${cc.name}${cc.version ? ` ${cc.version}` : ''} — ${cc.confidence}%`);
+      .map((cc) => `· ${cc.name}${cc.version ? ` ${cc.version}` : ''} — ${cc.confidence}%`);
     if (others.length) {
       c.addSeparatorComponents(SEP());
-      c.addTextDisplayComponents(T(['**Also considered**', ...others].join('\n')));
+      c.addTextDisplayComponents(T(['**Runner-ups**', ...others].join('\n')));
     }
     c.addSeparatorComponents(SEP());
-    c.addTextDisplayComponents(T(`**Deobfuscate it** \`${prefix}deobf\` on the same file or link → pure code via Pastefy.`));
+    c.addTextDisplayComponents(T(`-# Run \`${prefix}deobf\` on the same input to recover clean source.`));
   });
   return v2([card]);
 }
@@ -405,23 +395,23 @@ export function successReply(result, paste, filename, sourceUrl, sourceNote) {
   const d = result.detected || {};
   const files = [];
   const card = container(BRAND.ok, (c) => {
-    brandHeader(c, '✅ Deobfuscation complete',
-      `${d.name || 'Unknown'}${d.version ? ` ${d.version}` : ''} — ${(result.stages || []).length} pipeline stages`, null);
+    brandHeader(c, '✓ Deobfuscation Complete',
+      `${d.name || 'Unknown'}${d.version ? ` ${d.version}` : ''} · ${(result.stages || []).length} stages · ${((result.durationMs || 0) / 1000).toFixed(1)}s`, null);
     c.addSeparatorComponents(SEP());
     facts(c, [
-      { label: 'Detected', value: `${d.name || 'Unknown'}${d.version ? ` ${d.version}` : ''} — **${d.confidence ?? 0}%** confidence` },
-      { label: 'Recovery tier', value: TIER_LABEL[d.tier] || '◐ partial recovery' },
-      result.layerSummary ? { label: (result.layers || []).length > 1 ? 'Layers peeled' : 'Layer stack', value: clamp(result.layerSummary, 180) } : null,
-      result.readability ? { label: 'Readability', value: `**${result.readability.score}/100** — ${result.readability.grade}` } : null,
+      { label: 'Detected', value: `${d.name || 'Unknown'}${d.version ? ` ${d.version}` : ''} (**${d.confidence ?? 0}%**)` },
+      { label: 'Tier', value: TIER_LABEL[d.tier] || '◐ Partial Recovery' },
+      result.layerSummary ? { label: (result.layers || []).length > 1 ? 'Layers' : 'Stack', value: clamp(result.layerSummary, 180) } : null,
+      result.readability ? { label: 'Readability', value: `**${result.readability.score}/100** (${result.readability.grade})` } : null,
       verifiedFact(result.verification),
-      { label: 'Size', value: `${fmtBytes(result.originalSize)} → ${fmtBytes(result.recoveredSize)} in ${((result.durationMs || 0) / 1000).toFixed(1)}s` },
+      { label: 'Output', value: `${fmtBytes(result.originalSize)} → ${fmtBytes(result.recoveredSize)}` },
       { label: 'Engine', value: result.engine?.version ? prettyEngine(result.engine.version) : 'core' },
       { label: 'Input', value: `${clamp(filename || result.codeName || 'file', 60)}${sourceUrl ? ' (link)' : ''}` },
       sourceUrl ? { label: 'Source', value: clamp(sourceUrl, 120) } : null,
     ]);
     if (result.partialNote) {
       c.addSeparatorComponents(SEP());
-      c.addTextDisplayComponents(T(`**Note** ${clamp(result.partialNote, 600)}`));
+      c.addTextDisplayComponents(T(`-# **Note** · ${clamp(result.partialNote, 600)}`));
     }
 
     if (result.binaryOutput) {
@@ -430,27 +420,26 @@ export function successReply(result, paste, filename, sourceUrl, sourceNote) {
       if (binBuf.length <= MAX_DISCORD_ATTACHMENT) {
         files.push(new AttachmentBuilder(binBuf, { name: outName }));
         c.addSeparatorComponents(SEP());
-        c.addTextDisplayComponents(T('**Unpacked binary** attached below — text pastes cannot carry executables.'));
+        c.addTextDisplayComponents(T('**Binary Artifact** — attached below (text pastes cannot carry executables).'));
         c.addFileComponents(new FileBuilder().setURL(`attachment://${outName}`));
       } else {
         files.push(new AttachmentBuilder(binBuf.subarray(0, SAFE_TRUNC_SLICE), { name: outName }));
         c.addSeparatorComponents(SEP());
-        c.addTextDisplayComponents(T(`**Unpacked binary** (${fmtBytes(binBuf.length)}) exceeded Discord's 8 MB upload limit — attached first 7.9 MB.`));
+        c.addTextDisplayComponents(T(`**Binary Artifact** (${fmtBytes(binBuf.length)}) — exceeds Discord 8 MB limit; attached first 7.9 MB.`));
         c.addFileComponents(new FileBuilder().setURL(`attachment://${outName}`));
       }
     } else if (result.code) {
       c.addSeparatorComponents(SEP());
-      // Actions: paste buttons first (multi-part supported), then preview + file.
       if (paste) {
         const parts = paste.parts || [];
         if (parts.length > 1) {
           const shown = parts.slice(0, 4).map((p) => ({ label: `Part ${p.index}/${p.of}`, url: p.url }));
           c.addActionRowComponents(linkRow([...shown, { label: 'Raw', url: paste.rawUrl }]));
-          const rest = parts.slice(4).map((p) => `[Part ${p.index}](${p.url})`).join(' • ');
-          if (rest) c.addTextDisplayComponents(T(`-# More parts: ${clamp(rest, 350)}`));
+          const rest = parts.slice(4).map((p) => `[Part ${p.index}](${p.url})`).join(' · ');
+          if (rest) c.addTextDisplayComponents(T(`-# Remaining parts: ${clamp(rest, 350)}`));
         } else {
           c.addActionRowComponents(linkRow([
-            { label: '🧾 Open paste', url: paste.url },
+            { label: 'View Paste', url: paste.url },
             { label: 'Raw', url: paste.rawUrl },
           ]));
         }
@@ -459,11 +448,11 @@ export function successReply(result, paste, filename, sourceUrl, sourceNote) {
       const sliceLen = Math.max(160, budget - 80);
       const preview = result.code.length <= sliceLen
         ? result.code
-        : `${result.code.slice(0, sliceLen)}\n… (${result.code.length - sliceLen} more chars${paste ? ' in the paste' : ''})`;
+        : `${result.code.slice(0, sliceLen)}\n… (+${result.code.length - sliceLen} chars${paste ? ' in paste' : ''})`;
       const lang = codeLangFromName(result.codeName || filename);
       c.addTextDisplayComponents(T(`**Preview**${result.code.length > sliceLen ? ' *(truncated)*' : ''}\n\`\`\`${lang}\n${clamp(preview, budget)}\n\`\`\``));
       attachOutputFile(c, files, Buffer.from(result.code, 'utf8'), result.codeName || 'deobfuscated.lua', paste);
-      c.addTextDisplayComponents(T('-# Tip: run `.scan` on recovered scripts to check for webhooks, IP loggers, or stealers.'));
+      c.addTextDisplayComponents(T('-# Audit recovered code for webhooks or remote loaders with `.scan`.'));
     }
   });
   return v2([card], { files });
@@ -474,25 +463,25 @@ export function successReply(result, paste, filename, sourceUrl, sourceNote) {
 export function failureReply(result, prefix) {
   const d = result?.detected || {};
   const card = container(BRAND.warn, (c) => {
-    brandHeader(c, '⚠️ Could not deobfuscate',
-      `${d.name || 'Unknown'}${d.version ? ` ${d.version}` : ''}${d.confidence ? ` — ${d.confidence}% confidence` : ''}`, null);
+    brandHeader(c, '! Recovery Incomplete',
+      `${d.name || 'Unknown'}${d.version ? ` ${d.version}` : ''}${d.confidence ? ` · ${d.confidence}% match` : ''}`, null);
     c.addSeparatorComponents(SEP());
-    c.addTextDisplayComponents(T(clamp(result?.note || 'The engine recovered no code from this sample.', 700)));
+    c.addTextDisplayComponents(T(clamp(result?.note || 'No recoverable source was extracted from this build.', 700)));
     if (result?.stages?.length) {
       const recent = result.stages.slice(-8);
       const omitted = result.stages.length - recent.length;
       c.addSeparatorComponents(SEP());
       c.addTextDisplayComponents(T([
-        `**Stages tried**${omitted > 0 ? ` (last ${recent.length} of ${result.stages.length})` : ''}`,
-        ...recent.map((s) => `• ${s.name}${s.detail ? ` — ${clamp(s.detail, 80)}` : ''}`),
+        `**Pipeline trace**${omitted > 0 ? ` (last ${recent.length} of ${result.stages.length})` : ''}`,
+        ...recent.map((s) => `· \`${s.name}\`${s.detail ? ` — ${clamp(s.detail, 80)}` : ''}`),
       ].join('\n')));
     }
     c.addSeparatorComponents(SEP());
     c.addTextDisplayComponents(T([
-      '**What helps**',
-      `1. Make sure the file is the obfuscated output itself (not a screenshot or an archive wrapper).`,
-      `2. Run \`${prefix}detect\` on the same file to see what I recognized.`,
-      `3. Fresh obfuscator builds can ship new schemes — recovery tiers are in \`${prefix}families\`.`,
+      '**Next steps**',
+      `1. Ensure input is the raw protected script (not a partial snippet or archive).`,
+      `2. Inspect signature & layers with \`${prefix}detect\`, or run \`${prefix}l\` for sandbox trace.`,
+      `3. Check supported recovery tiers in \`${prefix}families\`.`,
     ].join('\n')));
   });
   return v2([card]);
@@ -502,7 +491,7 @@ export function failureReply(result, prefix) {
 
 export function errorReply(title, message, { ephemeral = false } = {}) {
   const card = container(BRAND.err, (c) => {
-    brandHeader(c, `❌ ${clamp(title, 100)}`, 'Action failed', null);
+    brandHeader(c, `✕ ${clamp(title, 100)}`, 'Request could not be completed', null);
     c.addSeparatorComponents(SEP());
     c.addTextDisplayComponents(T(clamp(message, 1500)));
   });
@@ -511,23 +500,23 @@ export function errorReply(title, message, { ephemeral = false } = {}) {
 
 export function cooldownReply(remainingMs) {
   const card = container(BRAND.warn, (c) => {
-    brandHeader(c, '🕐 Slow down', 'Rate limit', null);
+    brandHeader(c, '◷ Cooldown Active', 'Rate limit', null);
     c.addSeparatorComponents(SEP());
-    c.addTextDisplayComponents(T(`**Try again** in **${Math.ceil(remainingMs / 1000)}s**.`));
+    c.addTextDisplayComponents(T(`Try again in **${Math.ceil(remainingMs / 1000)}s**.`));
   });
   return v2([card], { ephemeral: true });
 }
 
 export function pongReply({ wsPing, uptimeS, engine, version, guilds }) {
   const card = container(BRAND.ok, (c) => {
-    brandHeader(c, '🏓 Pong', 'All systems nominal', null);
+    brandHeader(c, '✓ System Online', 'All subsystems operational', null);
     c.addSeparatorComponents(SEP());
     facts(c, [
-      { label: 'Gateway', value: `${Math.round(wsPing || 0)}ms` },
+      { label: 'Gateway', value: `${Math.round(wsPing || 0)} ms` },
       { label: 'Uptime', value: fmtUptime(uptimeS || 0) },
-      { label: 'Engine', value: engine?.available ? prettyEngine(engine.version) : 'preparing…' },
-      { label: 'Bot', value: `v${version || '1.0.0'}` },
-      guilds != null ? { label: 'Servers', value: String(guilds) } : null,
+      { label: 'Engine', value: engine?.available ? prettyEngine(engine.version) : 'initializing…' },
+      { label: 'Version', value: `v${version || '1.0.0'}` },
+      guilds != null ? { label: 'Guilds', value: String(guilds) } : null,
     ]);
   });
   return v2([card]);
@@ -535,10 +524,10 @@ export function pongReply({ wsPing, uptimeS, engine, version, guilds }) {
 
 export function inviteReply(url) {
   const card = container(BRAND.color, (c) => {
-    brandHeader(c, '➕ Add Lucid Deobf', 'One click — works everywhere', null);
+    brandHeader(c, '◆ Invite Lucid Deobf', 'Minimal permissions · prefix and slash ready', null);
     c.addSeparatorComponents(SEP());
-    c.addTextDisplayComponents(T('**Permissions needed** Send Messages • Attach Files • Read Message History.'));
-    c.addActionRowComponents(linkRow([{ label: 'Invite Lucid Deobf', url }]));
+    c.addTextDisplayComponents(T('-# Permissions: Send Messages · Attach Files · Read Message History'));
+    c.addActionRowComponents(linkRow([{ label: 'Add to Server', url }]));
   });
   return v2([card]);
 }
@@ -548,19 +537,19 @@ export function inviteReply(url) {
 export function statsReply({ version, uptimeS, engine, jobs, guilds, memoryMb, discordReady, pingMs, owner, dbInfo = null, allTime = null }) {
   const rate = jobs.total > 0 ? Math.round((jobs.ok / jobs.total) * 100) : null;
   const dbLine = dbInfo?.enabled
-    ? `Neon • ${dbInfo.connected ? 'connected' : 'connecting…'}${allTime ? ` • ${allTime.ok}/${allTime.total} all-time` : ''}`
+    ? `Neon · ${dbInfo.connected ? 'connected' : 'connecting…'}${allTime ? ` (${allTime.ok}/${allTime.total} all-time)` : ''}`
     : 'not configured';
   const card = container(BRAND.color, (c) => {
-    brandHeader(c, '📊 Bot statistics', `v${version} • ${discordReady ? 'gateway connected' : 'gateway connecting'}`, null);
+    brandHeader(c, '◆ Telemetry', `v${version} · ${discordReady ? 'gateway connected' : 'connecting'}`, null);
     c.addSeparatorComponents(SEP());
     facts(c, [
-      { label: 'Deobfuscations', value: `**${jobs.ok}** succeeded • ${jobs.fail} failed • ${jobs.total} total` },
-      { label: 'Success rate', value: rate == null ? '— (no jobs yet)' : `${rate}%` },
+      { label: 'Jobs', value: `**${jobs.ok}** ok · ${jobs.fail} fail · ${jobs.total} total` },
+      { label: 'Success rate', value: rate == null ? '—' : `${rate}%` },
       { label: 'Database', value: dbLine },
       { label: 'Uptime', value: fmtUptime(uptimeS) },
-      { label: 'Engine', value: engine?.available ? prettyEngine(engine.version) : 'preparing…' },
-      { label: 'Gateway ping', value: `${Math.round(pingMs || 0)}ms` },
-      guilds != null ? { label: 'Servers', value: String(guilds) } : null,
+      { label: 'Engine', value: engine?.available ? prettyEngine(engine.version) : 'initializing…' },
+      { label: 'Latency', value: `${Math.round(pingMs || 0)} ms` },
+      guilds != null ? { label: 'Guilds', value: String(guilds) } : null,
       { label: 'Memory', value: `${(memoryMb || 0).toFixed(0)} MB` },
       owner ? { label: 'Owner', value: `<@${owner}>` } : null,
     ]);
@@ -572,10 +561,9 @@ export function statsReply({ version, uptimeS, engine, jobs, guilds, memoryMb, d
 
 export function ownerOnlyReply(cmdName) {
   const card = container(BRAND.err, (c) => {
-    brandHeader(c, '🔒 Owner only', 'Restricted command — attempt logged', null);
+    brandHeader(c, '✕ Access Restricted', 'Owner only · attempt logged', null);
     c.addSeparatorComponents(SEP());
-    c.addTextDisplayComponents(T(`\`${cmdName}\` is reserved for the bot owner.`));
-    c.addTextDisplayComponents(T('-# This attempt has been recorded and reported.'));
+    c.addTextDisplayComponents(T(`\`${cmdName}\` is restricted to the bot owner.\n-# This event has been recorded.`));
   });
   return v2([card], { ephemeral: true });
 }
@@ -583,9 +571,9 @@ export function ownerOnlyReply(cmdName) {
 /** Blacklist enforcement block. */
 export function blockedReply(kind) {
   const card = container(BRAND.err, (c) => {
-    brandHeader(c, '⛔ Access blocked', 'blacklisted', null);
+    brandHeader(c, '✕ Access Blocked', 'Blacklisted', null);
     c.addSeparatorComponents(SEP());
-    c.addTextDisplayComponents(T(`This ${kind} has been blocked from using the bot.`));
+    c.addTextDisplayComponents(T(`This ${kind} is blocked from invoking commands.`));
   });
   return v2([card], { ephemeral: true });
 }
@@ -593,7 +581,7 @@ export function blockedReply(kind) {
 /** Per-guild controls set from the owner dashboard. */
 export function guildOffReply(title, detail) {
   const card = container(BRAND.warn, (c) => {
-    brandHeader(c, `🔇 ${clamp(title, 80)}`, 'disabled by the server owner', null);
+    brandHeader(c, `! ${clamp(title, 80)}`, 'Disabled for this server', null);
     c.addSeparatorComponents(SEP());
     c.addTextDisplayComponents(T(clamp(String(detail), 500)));
   });
@@ -603,11 +591,11 @@ export function guildOffReply(title, detail) {
 /** L2 pin rejections. */
 export function pinReply({ locked, retryMs = 0, remaining = 0 }) {
   const card = container(BRAND.err, (c) => {
-    brandHeader(c, locked ? '🔐 Locked out' : '🔐 PIN required', 'protection layer 2', null);
+    brandHeader(c, locked ? '✕ Locked Out' : '◆ PIN Required', 'Protection Layer 2', null);
     c.addSeparatorComponents(SEP());
     c.addTextDisplayComponents(T(locked
-      ? `Too many wrong PIN attempts — locked for **${Math.ceil(retryMs / 60_000)} min**.`
-      : `A valid **PIN** is required for dangerous commands (set \`OWNER_PIN\` in the dashboard).\n-# ${remaining} attempt(s) left before a 15-minute lockout.`));
+      ? `Too many invalid attempts — locked for **${Math.ceil(retryMs / 60_000)} min**.`
+      : `A valid **PIN** is required for privileged commands.\n-# ${remaining} attempt(s) remaining before lockout.`));
   });
   return v2([card], { ephemeral: true });
 }
@@ -615,7 +603,7 @@ export function pinReply({ locked, retryMs = 0, remaining = 0 }) {
 /** L4 danger rate limit. */
 export function dangerLimitedReply(reason) {
   const card = container(BRAND.warn, (c) => {
-    brandHeader(c, '⏳ Dangerous command limited', 'protection layer 4', null);
+    brandHeader(c, '◷ Privileged Cooldown', 'Protection Layer 4', null);
     c.addSeparatorComponents(SEP());
     c.addTextDisplayComponents(T(clamp(String(reason), 400)));
   });
@@ -625,9 +613,9 @@ export function dangerLimitedReply(reason) {
 /** L3 confirm cancelled/timeout. */
 export function cancelledReply() {
   const card = container(BRAND.warn, (c) => {
-    brandHeader(c, '🚫 Cancelled', 'nothing was executed', null);
+    brandHeader(c, '○ Action Cancelled', 'No changes made', null);
     c.addSeparatorComponents(SEP());
-    c.addTextDisplayComponents(T('The dangerous action was **not** confirmed, so nothing happened.'));
+    c.addTextDisplayComponents(T('Confirmation was not completed — nothing was executed.'));
   });
   return v2([card], { ephemeral: false });
 }
@@ -638,25 +626,25 @@ export async function historyReply(userId) {
   const d = describe();
   if (!d.enabled) {
     const card = container(BRAND.warn, (c) => {
-      brandHeader(c, '🕘 History unavailable', 'database not configured', null);
+      brandHeader(c, '◷ History Unavailable', 'Database not configured', null);
       c.addSeparatorComponents(SEP());
-      c.addTextDisplayComponents(T('The owner has not connected a database yet, so job history is not stored.'));
+      c.addTextDisplayComponents(T('-# Job history requires `DATABASE_URL` to be configured on this host.'));
     });
     return v2([card], { ephemeral: true });
   }
   const rows = await historyFor(userId, 10);
   const card = container(BRAND.color, (c) => {
-    brandHeader(c, '🕘 Your last jobs', rows.length ? `${rows.length} deobfuscation(s)` : 'nothing yet', null);
+    brandHeader(c, '◆ Job History', rows.length ? `${rows.length} recent job(s)` : 'No recorded jobs', null);
     c.addSeparatorComponents(SEP());
     c.addTextDisplayComponents(T(rows.length
       ? rows.map((r) => {
         const at = r.created_at ? new Date(r.created_at).toISOString().replace('T', ' ').slice(0, 16) : '?';
         const fam = r.family || 'unknown';
-        const pct = Number.isFinite(r.confidence) ? ` ${r.confidence}%` : '';
-        const link = r.paste_url ? ` — [result](${r.paste_url})` : '';
-        return `${r.success ? '✅' : '⚠️'} **${fam}**${pct} • ${at} UTC${link}`;
+        const pct = Number.isFinite(r.confidence) ? ` · ${r.confidence}%` : '';
+        const link = r.paste_url ? ` — [View Paste](${r.paste_url})` : '';
+        return `${r.success ? '✓' : '!'} **${fam}**${pct} · \`${at} UTC\`${link}`;
       }).join('\n')
-      : `No jobs yet — run \`.deobf\` with an obfuscated file and it will show up here.`));
+      : `-# No jobs recorded yet. Run \`.deobf\` on any script to start.`));
   });
   return v2([card], { ephemeral: true });
 }
@@ -665,32 +653,29 @@ export async function historyReply(userId) {
 export function ownerPanelReply(prefix, { pinSet, db: dbInfo, danger }) {
   const rows = [
     '**Control**',
-    `• **\`${prefix}eval\`** \`<code>\` — jailed JS sandbox (secret-free child)`,
-    `• **\`${prefix}exec\`** \`<cmd>\` — host shell (90 s, auto-paste for long output)`,
-    `• **\`${prefix}restart\`** / **\`${prefix}shutdown\`** — restart / stop the service`,
+    `\`${prefix}eval\` \`<code>\` — sandboxed JS evaluation`,
+    `\`${prefix}exec\` \`<cmd>\` — host shell execution`,
+    `\`${prefix}restart\` · \`${prefix}shutdown\` — service lifecycle`,
     '',
-    '**Server + data**',
-    `• **\`${prefix}db\`** \`<sql | status>\` — raw SQL on the Neon database`,
-    `• **\`${prefix}setprefix\`** \`<prefix | reset>\` — per-server command prefix (default \`.\`)`,
-    `• **\`${prefix}blacklist\`** \`add|remove|list <id>\` — block abusive users/servers`,
-    `• **\`${prefix}broadcast\`** \`<text>\` — message every server`,
-    `• **\`${prefix}dm\`** \`<userId> <text>\` — direct-message a user`,
+    '**Server & Data**',
+    `\`${prefix}db\` \`<sql | status>\` — database console`,
+    `\`${prefix}setprefix\` \`<prefix | reset>\` — per-guild command prefix (default \`.\`)`,
+    `\`${prefix}blacklist\` \`add|remove|list <id>\` — access control`,
+    `\`${prefix}broadcast\` \`<text>\` · \`${prefix}dm\` \`<userId> <text>\` — messaging`,
     '',
-    '**Presence + ops**',
-    `• **\`${prefix}activity\`** \`<type> <text>\` — change presence`,
-    `• **\`${prefix}env\`** — environment variables (masked)`,
-    `• **\`${prefix}owner audit\`** — recent audit trail`,
-    `• **\`${prefix}servers\`** / **\`${prefix}leave\`** / **\`${prefix}logs\`** / **\`${prefix}setstatus\`**`,
+    '**Telemetry & Ops**',
+    `\`${prefix}activity\` \`<type> <text>\` · \`${prefix}setstatus\` \`<text>\` — presence`,
+    `\`${prefix}env\` · \`${prefix}logs\` · \`${prefix}servers\` · \`${prefix}leave\` · \`${prefix}owner audit\``,
   ];
   const layers = [
-    `**L1 identity** — only <@${CONFIG.ownerId}>, exact id match`,
-    `**L2 pin** — ${pinSet ? '🟢 armed (OWNER_PIN set — 3 fails = 15 min lock)' : '⚪ inactive (set OWNER_PIN to arm)'}`,
-    '**L3 confirm** — danger commands need a single-use button (30 s)',
-    `**L4 rate limit** — ${danger ? `${danger.capPerHour}/h • ${Math.round(danger.cooldownMs / 1000)} s cooldown • 1 at a time (used ${danger.usedThisHour})` : '—'}`,
-    `**L5 audit** — ${dbInfo?.enabled ? `🟢 Neon DB (${dbInfo.connected ? 'connected' : 'connecting…'}) + DM alerts` : '🟡 console + DM alerts only (no DATABASE_URL)'}`,
+    `**L1 Identity** · locked to <@${CONFIG.ownerId}>`,
+    `**L2 PIN** · ${pinSet ? '✓ armed (3 failures → 15m lock)' : '○ inactive'}`,
+    `**L3 Confirm** · single-use confirmation button (30s)`,
+    `**L4 Rate Limit** · ${danger ? `${danger.capPerHour}/h · ${Math.round(danger.cooldownMs / 1000)}s cooldown · used ${danger.usedThisHour}` : '—'}`,
+    `**L5 Audit** · ${dbInfo?.enabled ? `✓ Neon DB (${dbInfo.connected ? 'connected' : 'connecting…'}) + DM alerts` : '◐ console + DM alerts'}`,
   ];
   const card = container(BRAND.color, (c) => {
-    brandHeader(c, '🛡 Owner control panel', 'dangerous commands — 5 protection layers', null);
+    brandHeader(c, '◆ Owner Control Panel', 'Privileged operations · 5-layer protection active', null);
     c.addSeparatorComponents(SEP());
     c.addTextDisplayComponents(T(rows.join('\n')));
     c.addSeparatorComponents(SEP());
@@ -702,7 +687,7 @@ export function ownerPanelReply(prefix, { pinSet, db: dbInfo, danger }) {
 /** Owner tool output (eval / exec) — fenced, capped. */
 export function ownerOutputReply({ title, ok = true, input, output, meta }) {
   const card = container(ok ? BRAND.color : BRAND.err, (c) => {
-    brandHeader(c, `🛠 ${clamp(title, 80)}`, ok ? 'executed' : 'failed', null);
+    brandHeader(c, `${ok ? '◆' : '✕'} ${clamp(title, 80)}`, ok ? 'Execution succeeded' : 'Execution failed', null);
     if (input) {
       c.addSeparatorComponents(SEP());
       c.addTextDisplayComponents(T(`**Input**\n\`\`\`\n${clamp(input, 900)}\n\`\`\``));
@@ -710,7 +695,7 @@ export function ownerOutputReply({ title, ok = true, input, output, meta }) {
     c.addSeparatorComponents(SEP());
     c.addTextDisplayComponents(T(`**Output**\n\`\`\`\n${clamp(output || '(no output)', 1800)}\n\`\`\``));
     if (meta?.length) {
-      c.addTextDisplayComponents(T(`-# ${meta.map(clamp).join(' • ')}`));
+      c.addTextDisplayComponents(T(`-# ${meta.map(clamp).join(' · ')}`));
     }
   });
   return v2([card], { ephemeral: true });
@@ -718,28 +703,28 @@ export function ownerOutputReply({ title, ok = true, input, output, meta }) {
 
 export function logsReply(lines) {
   const card = container(BRAND.color, (c) => {
-    brandHeader(c, '🧾 Recent logs', `${lines.length} lines (newest last)`, null);
+    brandHeader(c, '◆ Runtime Logs', `${lines.length} lines · newest last`, null);
     c.addSeparatorComponents(SEP());
-    c.addTextDisplayComponents(T(`\`\`\`\n${clamp(lines.join('\n') || '(no logs yet)', 3400)}\n\`\`\``));
+    c.addTextDisplayComponents(T(`\`\`\`\n${clamp(lines.join('\n') || '(no logs recorded)', 3400)}\n\`\`\``));
   });
   return v2([card], { ephemeral: true });
 }
 
 export function serversReply(guilds) {
-  const rows = guilds.map((g) => `• **${clamp(g.name, 40)}** — ${g.memberCount ?? '?'} members • \`${g.id}\``);
+  const rows = guilds.map((g) => `· **${clamp(g.name, 40)}** — ${g.memberCount ?? '?'} members · \`${g.id}\``);
   const card = container(BRAND.color, (c) => {
-    brandHeader(c, '🏠 Servers', `${guilds.length} guild(s)`, null);
+    brandHeader(c, '◆ Connected Servers', `${guilds.length} guild(s)`, null);
     c.addSeparatorComponents(SEP());
-    c.addTextDisplayComponents(T(clamp(rows.join('\n') || 'Not in any guild yet.', 3400)));
+    c.addTextDisplayComponents(T(clamp(rows.join('\n') || '-# Not connected to any guilds.', 3400)));
   });
   return v2([card], { ephemeral: true });
 }
 
 export function statusSetReply(text) {
   const card = container(BRAND.ok, (c) => {
-    brandHeader(c, '✅ Presence updated', 'visible now', null);
+    brandHeader(c, '✓ Presence Updated', 'Active now', null);
     c.addSeparatorComponents(SEP());
-    c.addTextDisplayComponents(T(`**Watching** ${clamp(text, 120)}`));
+    c.addTextDisplayComponents(T(`**Watching** · ${clamp(text, 120)}`));
   });
   return v2([card], { ephemeral: true });
 }
@@ -747,14 +732,13 @@ export function statusSetReply(text) {
 /** .setprefix success card — old → new, live on the next message. */
 export function setPrefixReply(oldPrefix, newPrefix, isReset) {
   const card = container(BRAND.ok, (c) => {
-    brandHeader(c, isReset ? '✅ Prefix reset' : '✅ Prefix updated', 'this server — live immediately', null);
+    brandHeader(c, isReset ? '✓ Prefix Reset' : '✓ Prefix Updated', 'Active immediately in this server', null);
     c.addSeparatorComponents(SEP());
-    c.addTextDisplayComponents(T([
-      `**Was** \`${oldPrefix}\``,
-      `**Now** \`${newPrefix}\`${isReset ? ' (global default)' : ''}`,
-      '',
-      `-# Example: \`${newPrefix}deobf\` — slash commands (/deobf) are unaffected.`,
-    ].join('\n')));
+    facts(c, [
+      { label: 'Previous', value: `\`${oldPrefix}\`` },
+      { label: 'Current', value: `\`${newPrefix}\`${isReset ? ' (default)' : ''}` },
+    ]);
+    c.addTextDisplayComponents(T(`-# Example: \`${newPrefix}deobf\` · slash commands remain unchanged.`));
   });
   return v2([card], { ephemeral: true });
 }
@@ -763,22 +747,22 @@ export function setPrefixReply(oldPrefix, newPrefix, isReset) {
 
 const XF_LAYERS = {
   v1: 'per-byte XOR stream packer',
-  v2: '+ position-mixed keys • integrity MAC (silent tamper refusal)',
-  'v2.1': '+ junk-byte interleave (ciphertext stride 2)',
+  v2: 'position-mixed keys · integrity MAC',
+  'v2.1': 'position-mixed keys · integrity MAC · junk-byte interleave',
 };
 
 /** .obf success card — Xfuscator build delivered as paste + file. */
 export function obfReply({ version, code, filename, sizeIn, sizeOut, paste, sourceUrl }) {
   const files = [];
   const card = container(BRAND.color, (c) => {
-    brandHeader(c, '🔒 Xfuscator complete', `build ${version} — our own obfuscator, shipped with the bot`, null);
+    brandHeader(c, '◆ Xfuscator complete', `Build ${version} · self-decoding runtime`, null);
     c.addSeparatorComponents(SEP());
     facts(c, [
-      { label: 'Build', value: `**${version}** — ${XF_LAYERS[version] || 'packer'}` },
-      { label: 'Input', value: `${clamp(filename || 'file', 60)} — ${fmtBytes(sizeIn)}${sourceUrl ? ' (link)' : ''}` },
-      { label: 'Output', value: `${fmtBytes(sizeOut)} Lua, self-decoding at runtime` },
-      { label: 'Runs on', value: 'anything with `loadstring`/`load` — Lua 5.1-5.4, Luau executors' },
-      { label: 'Tamper', value: version === 'v1' ? 'wrong key → load fails loud' : 'integrity MAC → silently refuses to run' },
+      { label: 'Profile', value: `**${version}** · ${XF_LAYERS[version] || 'packer'}` },
+      { label: 'Input', value: `${clamp(filename || 'file', 60)} · ${fmtBytes(sizeIn)}${sourceUrl ? ' (link)' : ''}` },
+      { label: 'Output', value: `${fmtBytes(sizeOut)} Lua` },
+      { label: 'Target', value: 'Lua 5.1–5.4 & Luau (`loadstring` / `load`)' },
+      { label: 'Integrity', value: version === 'v1' ? 'strict key decode' : 'MAC tamper verification' },
     ]);
     c.addSeparatorComponents(SEP());
     if (paste) {
@@ -788,25 +772,25 @@ export function obfReply({ version, code, filename, sizeIn, sizeOut, paste, sour
         c.addActionRowComponents(linkRow([...shown, { label: 'Raw', url: paste.rawUrl }]));
       } else {
         c.addActionRowComponents(linkRow([
-          { label: '🧾 Open paste', url: paste.url },
+          { label: 'View Paste', url: paste.url },
           { label: 'Raw', url: paste.rawUrl },
         ]));
       }
     }
-    const preview = code.length <= 800 ? code : `${code.slice(0, 600)}\n… (${code.length - 600} more chars in the paste)`;
-    c.addTextDisplayComponents(T(`**Preview**${code.length > 800 ? ' (truncated)' : ''}\n\`\`\`lua\n${clamp(preview, 1400)}\n\`\`\``));
+    const preview = code.length <= 800 ? code : `${code.slice(0, 600)}\n… (+${code.length - 600} chars in paste)`;
+    c.addTextDisplayComponents(T(`**Preview**${code.length > 800 ? ' *(truncated)*' : ''}\n\`\`\`lua\n${clamp(preview, 1400)}\n\`\`\``));
     const outName = safeAttachmentName(`${String(filename || 'output.lua').replace(/\.[^.]*$/, '')}.xfuscator.${version}.lua`, `xfuscator.${version}.lua`);
     const codeBuf = Buffer.from(code, 'utf8');
     if (codeBuf.length <= MAX_DISCORD_ATTACHMENT) {
       files.push(new AttachmentBuilder(codeBuf, { name: outName }));
       c.addFileComponents(new FileBuilder().setURL(`attachment://${outName}`));
-      if (!paste) c.addTextDisplayComponents(T('-# Pastefy upload failed — the full obfuscated file is attached instead.'));
+      if (!paste) c.addTextDisplayComponents(T('-# Pastefy unavailable — obfuscated build attached above.'));
     } else if (paste) {
-      c.addTextDisplayComponents(T('-# Output exceeds Discord 8 MB attachment limit — full code is in the Pastefy link above.'));
+      c.addTextDisplayComponents(T('-# Output exceeds Discord 8 MB limit — full build available via Pastefy.'));
     } else {
       files.push(new AttachmentBuilder(codeBuf.subarray(0, SAFE_TRUNC_SLICE), { name: outName }));
       c.addFileComponents(new FileBuilder().setURL(`attachment://${outName}`));
-      c.addTextDisplayComponents(T('-# Pastefy failed and output exceeded 8 MB — attached first 7.9 MB.'));
+      c.addTextDisplayComponents(T('-# Pastefy unavailable and output exceeded 8 MB — attached first 7.9 MB.'));
     }
   });
   return v2([card], { files });
@@ -838,17 +822,17 @@ export function codeToolReply({
         if (parts.length > 1) {
           const shown = parts.slice(0, 4).map((p) => ({ label: `Part ${p.index}/${p.of}`, url: p.url }));
           c.addActionRowComponents(linkRow([...shown, { label: 'Raw', url: paste.rawUrl }]));
-          const rest = parts.slice(4).map((p) => `[Part ${p.index}](${p.url})`).join(' • ');
-          if (rest) c.addTextDisplayComponents(T(`-# More parts: ${clamp(rest, 350)}`));
+          const rest = parts.slice(4).map((p) => `[Part ${p.index}](${p.url})`).join(' · ');
+          if (rest) c.addTextDisplayComponents(T(`-# Remaining parts: ${clamp(rest, 350)}`));
         } else {
-          const defs = [{ label: '🧾 Open paste', url: paste.url }, { label: 'Raw', url: paste.rawUrl }];
+          const defs = [{ label: 'View Paste', url: paste.url }, { label: 'Raw', url: paste.rawUrl }];
           c.addActionRowComponents(linkRow(defs));
         }
       }
       if (code != null) {
         const budget = Math.max(220, Math.min(1500, v2TextBudgetLeft(c) - 180));
         const sliceLen = Math.max(150, budget - 80);
-        const preview = code.length <= sliceLen ? code : `${code.slice(0, sliceLen)}\n… (${code.length - sliceLen} more chars)`;
+        const preview = code.length <= sliceLen ? code : `${code.slice(0, sliceLen)}\n… (+${code.length - sliceLen} chars)`;
         const lang = codeLangFromName(codeName);
         c.addTextDisplayComponents(T(`**Preview**${code.length > sliceLen ? ' *(truncated)*' : ''}\n\`\`\`${lang}\n${clamp(preview, budget)}\n\`\`\``));
         attachOutputFile(c, files, Buffer.from(code, 'utf8'), codeName || 'output.txt', paste || true, { noPasteNote: null });
@@ -859,7 +843,7 @@ export function codeToolReply({
         c.addFileComponents(new FileBuilder().setURL(`attachment://${name}`));
       }
       if (paste && paste.parts?.length > 1) {
-        c.addTextDisplayComponents(T(`-# Large output delivered as ${paste.parts.length} paste parts.`));
+        c.addTextDisplayComponents(T(`-# Split across ${paste.parts.length} Pastefy parts.`));
       }
     }
   });

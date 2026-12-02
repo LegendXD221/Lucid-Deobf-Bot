@@ -383,18 +383,18 @@ bit32 = {
   arshift = function(a, b) b = __n32(b) % 32 local x = __n32(a); if x >= 0x80000000 then x = x - 4294967296 end return (x >> b) & __f end,
   tobit = function(a) return __n32(a) end,
   btest = function(...) return bit32.band(...) ~= 0 end,
-  extract = function(n, f, w) n = __n32(n) w = w or 1 if f < 0 then f = 0 end if w <= 0 then return 0 end
+  extract = function(n, f, w) n = __n32(n) f = __n32(f) w = (w == nil) and 1 or __n32(w) if f < 0 then f = 0 end if w <= 0 then return 0 end
     return (n >> f) & ((1 << w) - 1) end,
-  replace = function(n, v, f, w) n = __n32(n) v = __n32(v) w = w or 1 if f < 0 then f = 0 end if w <= 0 then return n & __f end
+  replace = function(n, v, f, w) n = __n32(n) v = __n32(v) f = __n32(f) w = (w == nil) and 1 or __n32(w) if f < 0 then f = 0 end if w <= 0 then return n & __f end
     local mask = ((1 << w) - 1) << f
     return ((n & __f) & ~mask) | ((v << f) & mask) end,
   countlz = function(n) n = __n32(n) if n == 0 then return 32 end local r = 0 while n < 0x80000000 do r = r + 1; n = n << 1 end return r end,
   countrz = function(n) n = __n32(n) if n == 0 then return 32 end local r = 0 while n & 1 == 0 do r = r + 1; n = n >> 1 end return r end,
   byteswap = function(n) n = __n32(n)
     return ((n & 0xff) << 24) | ((n & 0xff00) << 8) | ((n >> 8) & 0xff00) | ((n >> 24) & 0xff) end,
-  lrotate = function(n, d) n = __n32(n) d = d % 32 if d == 0 then return n & __f end
+  lrotate = function(n, d) n = __n32(n) d = __n32(d) % 32 if d == 0 then return n & __f end
     return (((n & __f) << d) | ((n & __f) >> (32 - d))) & __f end,
-  rrotate = function(n, d) n = __n32(n) d = d % 32 if d == 0 then return n & __f end
+  rrotate = function(n, d) n = __n32(n) d = __n32(d) % 32 if d == 0 then return n & __f end
     return (((n & __f) >> d) | ((n & __f) << (32 - d))) & __f end,
 }
 bit = bit32
@@ -918,6 +918,15 @@ Random = setmetatable({
     }
   end,
 }, { __call = function(self, seed) return self.new(seed) end })
+
+function typeof(v)
+  local t = type(v)
+  if t == 'table' then
+    if rawget(v, '__bx_buf') then return 'buffer' end
+    if v == game or v == workspace or v == script or getmetatable(v) == __INERTMT then return 'Instance' end
+  end
+  return t
+end
 
 -- v2.12.0 (env-sanity suite / leaked detection 10): Luau's debug.info exists
 -- on every executor; fengari's 5.3 debug lib lacks it. A nil-returning shim

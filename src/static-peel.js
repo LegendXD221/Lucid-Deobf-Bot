@@ -519,19 +519,13 @@ function luaLiteral(s) {
 
 function buildLuaOutput({ detected, strings, payloads, structure, sourceBytes, note, blobs }) {
   const lines = [];
-  lines.push('-- Lucid Deobf Bot — best-effort static peel');
-  lines.push(`-- Detected: ${detected?.name || 'unknown'}${detected?.version ? ` ${detected.version}` : ''}`);
-  lines.push('-- Method: pure-JS static extraction (no VM run, no execution).');
-  lines.push('-- Every signal string literal, decoded payload, function name, local');
-  lines.push('-- binding, and numeric constant recoverable from the raw bytes');
-  lines.push('-- is listed below as a valid Lua table. This is the complete');
-  lines.push('-- static picture — VM bytecode lifting is engine-0.13 work.');
+  const label = `${detected?.name || 'unknown'}${detected?.version ? ` ${detected.version}` : ''}`;
+  lines.push(`-- Static Peel: ${label} (${sourceBytes} bytes scanned)`);
+  lines.push('-- Extracted constants, decoded payloads, and structural symbols.');
   if (blobs && blobs.count) {
-    lines.push(`-- Blob hygiene: ${blobs.count} high-entropy/binary constant(s) (${blobs.bytes} bytes)`);
-    lines.push('--   withheld from STRINGS — see PAYLOADS for decoded previews.');
+    lines.push(`-- Blobs withheld: ${blobs.count} high-entropy/binary constant(s) (${blobs.bytes} bytes) — see PAYLOADS.`);
   }
   if (note) lines.push(`-- Note: ${note}`);
-  lines.push(`-- Source: ${sourceBytes} bytes scanned.`);
   lines.push('');
   lines.push(`local STRINGS = { -- ${strings.length} signal strings extracted`);
   for (let i = 0; i < strings.length; i++) {

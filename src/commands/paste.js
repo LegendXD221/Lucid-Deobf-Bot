@@ -58,8 +58,8 @@ export default {
       const paste = await createPaste({ title: `Lucid Deobf paste — ${filename}`, text });
       logger.info({ file: filename, bytes: Buffer.byteLength(text) }, 'paste: created');
       return ctx.reply(codeToolReply({
-        title: '🧾 Paste created',
-        subtitle: paste.parts?.length > 1 ? `${paste.parts.length} parts (auto-split)` : 'single paste',
+        title: '✓ Paste Created',
+        subtitle: paste.parts?.length > 1 ? `${paste.parts.length} parts · auto-split` : 'Published to Pastefy',
         factsRows: [
           { label: 'Size', value: fmtBytes(Buffer.byteLength(text)) },
           { label: 'Name', value: filename },

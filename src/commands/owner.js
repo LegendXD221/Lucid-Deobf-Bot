@@ -29,7 +29,7 @@ export default {
       const rows = await db.auditTail(15);
       const lines = rows.map((r) => {
         const at = r.created_at ? new Date(r.created_at).toISOString().replace('T', ' ').slice(5, 16) : '?';
-        return `${r.allowed ? '✅' : '🚨'} \`${at}\` **${r.command}** — <@${r.user_id}>${r.layer ? ` • layer: ${r.layer}` : ''}${r.result ? ` • ${String(r.result).slice(0, 60)}` : ''}`;
+        return `${r.allowed ? '✓' : '!'} \`${at}\` **${r.command}** · <@${r.user_id}>${r.layer ? ` · ${r.layer}` : ''}${r.result ? ` · ${String(r.result).slice(0, 60)}` : ''}`;
       });
       return ctx.reply(ownerOutputReply({
         title: 'audit trail', ok: true,

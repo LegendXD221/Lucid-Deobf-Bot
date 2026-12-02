@@ -35,9 +35,17 @@ import { deobfuscate } from './pipeline.js';
 import { detectService } from './detect.js';
 import { beautifyCode } from './postprocess.js';
 import { safeFetch } from './fetchurl.js';
-import { COMMANDS } from './commands-index.js';
 import { renderPage } from './dashboard-page.js';
 import os from 'node:os';
+
+let _commandsCache = null;
+async function getCommands() {
+  if (!_commandsCache) {
+    const mod = await import('./commands-index.js');
+    _commandsCache = mod.COMMANDS;
+  }
+  return _commandsCache;
+}
 
 let dashClient = null; // set from index.js once the Discord client exists
 let clientProvider = null; // injected by keepalive (jobStats, engine state)
@@ -411,10 +419,11 @@ async function routeApi(req, res, route, search = new URLSearchParams()) {
       return json(res, 200, { ok: true, data: { rows: INTERESTING.map((k) => ({ key: k, value: mask(k, process.env[k]) })) } });
     }
     if (route === 'commands') {
+      const cmds = await getCommands();
       return json(res, 200, {
         ok: true,
         data: {
-          rows: COMMANDS.map((c) => ({ name: c.name, description: c.description || '', usage: c.usage || '', owner: Boolean(c.owner), danger: Boolean(c.danger) })),
+          rows: cmds.map((c) => ({ name: c.name, description: c.description || '', usage: c.usage || '', owner: Boolean(c.owner), danger: Boolean(c.danger) })),
         },
       });
     }
@@ -743,7 +752,7 @@ async function stateData() {
       ownerId: CONFIG.ownerId ? String(CONFIG.ownerId).replace(/\d(?=\d{4})/g, '•') : null,
       maxUploadMb: Math.round(CONFIG.maxUploadBytes / 1024 / 1024),
       engineTimeoutS: Math.round(CONFIG.engineTimeoutMs / 1000),
-      commandCount: COMMANDS.length,
+      commandCount: (await getCommands()).length,
       publicUrl: (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || '').replace(/\/+$/, '') || null,
     },
   };

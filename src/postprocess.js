@@ -92,8 +92,158 @@ function stripLuaStrings(line) {
   return out;
 }
 
+/**
+ * Expand densely minified single-line Lua into line-per-statement structure
+ * so beautifyLua can indent it cleanly. String/comment/brace-depth aware.
+ */
+function expandMinifiedLua(src) {
+  let out = '';
+  let i = 0;
+  const n = src.length;
+  let sq = 0, pa = 0;
+  const braceKinds = []; // { kind: 'table' } | { kind: 'fn', depth: number, basePa: number, baseSq: number }
+  let fnParamTargetPa = -1;
+  const top = () => braceKinds[braceKinds.length - 1];
+  const inFn = () => top()?.kind === 'fn';
+  while (i < n) {
+    const c = src[i];
+    if (c === '-' && src[i + 1] === '-') {
+      const lm = /^--\[(=*)\[/.exec(src.slice(i, i + 32));
+      if (lm) {
+        const close = `]${lm[1]}]`;
+        const end = src.indexOf(close, i + 4);
+        const stop = end === -1 ? n : end + close.length;
+        out += src.slice(i, stop) + '\n';
+        i = stop;
+      } else {
+        const end = src.indexOf('\n', i);
+        const stop = end === -1 ? n : end + 1;
+        out += src.slice(i, stop);
+        i = stop;
+      }
+      continue;
+    }
+    if (c === '[') {
+      const ls = /^\[(=*)\[/.exec(src.slice(i, i + 32));
+      if (ls) {
+        const close = `]${ls[1]}]`;
+        const end = src.indexOf(close, i + ls[0].length);
+        const stop = end === -1 ? n : end + close.length;
+        out += src.slice(i, stop);
+        i = stop;
+        continue;
+      }
+      sq += 1; out += c; i += 1; continue;
+    }
+    if (c === ']') { if (sq > 0) sq -= 1; out += c; i += 1; continue; }
+    if (c === '{') { braceKinds.push({ kind: 'table' }); out += c; i += 1; continue; }
+    if (c === '}') {
+      while (braceKinds.length && braceKinds[braceKinds.length - 1].kind !== 'table') braceKinds.pop();
+      if (braceKinds.length) braceKinds.pop();
+      out += c; i += 1; continue;
+    }
+    if (c === '(') { pa += 1; out += c; i += 1; continue; }
+    if (c === ')') {
+      if (pa > 0) pa -= 1;
+      out += c;
+      i += 1;
+      if (fnParamTargetPa !== -1 && pa === fnParamTargetPa) {
+        fnParamTargetPa = -1;
+        out += '\n';
+        while (i < n && (src[i] === ' ' || src[i] === '\t')) i += 1;
+      }
+      continue;
+    }
+    if (c === "'" || c === '"') {
+      let j = i + 1;
+      while (j < n) {
+        if (src[j] === '\\') j += 2;
+        else if (src[j] === c || src[j] === '\n') { j += 1; break; }
+        else j += 1;
+      }
+      out += src.slice(i, j);
+      i = j;
+      continue;
+    }
+    const atTopStmt = (braceKinds.length === 0 && pa === 0 && sq === 0)
+      || (inFn() && pa === top().basePa && sq === top().baseSq);
+    if (c === ';' && atTopStmt) {
+      let k = i + 1;
+      while (k < n && (src[k] === ' ' || src[k] === '\t')) k += 1;
+      // Preserve `;` if next statement begins with `(` so `x = (y)` + `\n(z)[1] = 2` doesn't fuse into a call.
+      out += (src[k] === '(' ? ';\n' : '\n');
+      i = k;
+      continue;
+    }
+    const atBound = i === 0 || !/[A-Za-z0-9_.:]/.test(src[i - 1]);
+    if (atBound && src.startsWith('function', i) && !/[A-Za-z0-9_]/.test(src[i + 8] || '')) {
+      braceKinds.push({ kind: 'fn', depth: 1, basePa: pa, baseSq: sq });
+      fnParamTargetPa = pa;
+      out += 'function'; i += 8; continue;
+    }
+    if (braceKinds.length === 0 || inFn()) {
+      if (atBound && src.startsWith('if', i) && !/[A-Za-z0-9_]/.test(src[i + 2] || '')) {
+        if (inFn()) top().depth += 1;
+        out += 'if'; i += 2; continue;
+      }
+      if (atBound && src.startsWith('then', i) && !/[A-Za-z0-9_]/.test(src[i + 4] || '')) {
+        out += 'then\n'; i += 4;
+        while (i < n && (src[i] === ' ' || src[i] === '\t')) i += 1;
+        continue;
+      }
+      if (atBound && src.startsWith('do', i) && !/[A-Za-z0-9_]/.test(src[i + 2] || '')) {
+        if (inFn()) top().depth += 1;
+        out += 'do\n'; i += 2;
+        while (i < n && (src[i] === ' ' || src[i] === '\t')) i += 1;
+        continue;
+      }
+      if (atBound && src.startsWith('repeat', i) && !/[A-Za-z0-9_]/.test(src[i + 6] || '')) {
+        out += 'repeat\n'; i += 6;
+        while (i < n && (src[i] === ' ' || src[i] === '\t')) i += 1;
+        continue;
+      }
+      if (atBound && src.startsWith('elseif', i) && !/[A-Za-z0-9_]/.test(src[i + 6] || '')) {
+        if (out.length && out[out.length - 1] !== '\n') out += '\n';
+        out += 'elseif'; i += 6; continue;
+      }
+      if (atBound && src.startsWith('until', i) && !/[A-Za-z0-9_]/.test(src[i + 5] || '')) {
+        if (out.length && out[out.length - 1] !== '\n') out += '\n';
+        out += 'until'; i += 5; continue;
+      }
+      if (atBound && src.startsWith('else', i) && !/[A-Za-z0-9_]/.test(src[i + 4] || '')) {
+        if (out.length && out[out.length - 1] !== '\n') out += '\n';
+        out += 'else\n'; i += 4;
+        while (i < n && (src[i] === ' ' || src[i] === '\t')) i += 1;
+        continue;
+      }
+      if (atBound && src.startsWith('end', i) && !/[A-Za-z0-9_]/.test(src[i + 3] || '')) {
+        if (out.length && out[out.length - 1] !== '\n') out += '\n';
+        out += 'end'; i += 3;
+        if (inFn()) {
+          top().depth -= 1;
+          if (top().depth <= 0) braceKinds.pop();
+        }
+        if (i < n && (src[i] === ' ' || src[i] === '\t' || src[i] === ';')) {
+          out += '\n';
+          while (i < n && (src[i] === ' ' || src[i] === '\t' || src[i] === ';')) i += 1;
+        }
+        continue;
+      }
+    }
+    out += c;
+    i += 1;
+  }
+  return out;
+}
+
 function beautifyLua(src) {
-  const lines = src.split(/\r?\n/);
+  let pre = src;
+  const rawLines = pre.split(/\r?\n/);
+  const maxLine = rawLines.reduce((m, l) => Math.max(m, l.length), 0);
+  if (rawLines.length <= 10 && pre.length > 300 && pre.length <= 1_500_000 && maxLine > 240) {
+    pre = expandMinifiedLua(pre);
+  }
+  const lines = pre.split(/\r?\n/);
   const out = [];
   let depth = 0;
   let inLongString = false;
@@ -113,15 +263,21 @@ function beautifyLua(src) {
       continue;
     }
     const stripped = stripLuaStrings(line);
-    if (/^\s*(end|until|\)|\}|\])\b/.test(stripped)) depth = Math.max(0, depth - 1);
+    const isElse = /^\s*else\b/.test(stripped);
+    const isElseIf = /^\s*elseif\b/.test(stripped);
+    if (isElse || isElseIf || /^\s*(end|until|\)|\}|\])\b/.test(stripped)) depth = Math.max(0, depth - 1);
     out.push('  '.repeat(depth) + line.replace(/^\s+/, ''));
-    const openers = (stripped.match(/\b(?:then|do|repeat|function)\b/g) || []).length;
-    const closers = (stripped.match(/\bend\b/g) || []).length;
-    const leadingClose = /^\s*(end|until|\)|\}|\])\b/.test(stripped) ? 1 : 0;
-    const net = openers - closers + leadingClose
-      + (stripped.match(/\{/g) || []).length - (stripped.match(/\}/g) || []).length
-      + (stripped.match(/\(/g) || []).length - (stripped.match(/\)/g) || []).length;
-    if (net > 0) depth += net;
+    if (isElse) {
+      depth += 1;
+    } else {
+      const openers = (stripped.match(/\b(?:then|do|repeat|function)\b/g) || []).length;
+      const closers = (stripped.match(/\b(?:end|until)\b/g) || []).length;
+      const leadingClose = (!isElseIf && /^\s*(end|until|\)|\}|\])\b/.test(stripped)) ? 1 : 0;
+      const net = openers - closers + leadingClose
+        + (stripped.match(/\{/g) || []).length - (stripped.match(/\}/g) || []).length
+        + (stripped.match(/\(/g) || []).length - (stripped.match(/\)/g) || []).length;
+      if (net > 0) depth += net;
+    }
   }
   return out.join('\n');
 }
@@ -238,6 +394,10 @@ export function beautifyCode(name, data) {
 
     text = stripWallMarkers(text);
     text = tidyTrailingJunk(text);
+    if (lang === 'lua') {
+      const cleaned = cleanLuaIdioms(text);
+      if (cleaned !== text) { text = cleaned; passes.push('lua idiom cleanup'); }
+    }
     const beautified = lang === 'lua' ? beautifyLua(text) : beautifyJs(text);
     if (beautified && beautified !== text) { text = beautified; passes.push(`${lang} beautify`); }
     text = redactSecrets(sanitizePaths(text)).replace(/\s+$/g, '\n');

@@ -132,7 +132,7 @@ export async function audit(client, { userId, username, command, args, allowed, 
   if (allowed) logger.info({ cmd: command, user: userId }, 'owner audit: ALLOWED');
   else logger.warn({ cmd: command, user: userId, layer }, 'owner audit: DENIED');
   try { await db.audit(entry); } catch { /* db optional */ }
-  if (!allowed) alertOwner(client, `🚨 **Denied attempt** — \`${command}\` by <@${userId}> (${userId})\nLayer: **${layer}**${result ? `\n${String(result).slice(0, 150)}` : ''}`);
+  if (!allowed) alertOwner(client, `! **Denied attempt** · \`${command}\` by <@${userId}> (${userId})\nLayer: **${layer}**${result ? `\n${String(result).slice(0, 150)}` : ''}`);
 }
 
 /** Fire-and-forget DM to the owner. Never throws. */
@@ -178,7 +178,7 @@ export async function confirmGate(ctx, { title, details }) {
     });
     collector.on('collect', async (i) => {
       if (String(i.user.id) !== String(CONFIG.ownerId)) {
-        await i.reply({ content: '❌ Only the bot owner can press this.', ephemeral: true }).catch(() => {});
+        await i.reply({ content: '✕ Restricted to the bot owner.', ephemeral: true }).catch(() => {});
         return; // does not consume the gate
       }
       const yes = i.customId === confirmId;
@@ -204,28 +204,28 @@ export async function confirmGate(ctx, { title, details }) {
 
 // ---- card builders (imported lazily to avoid a cycle with replies.js) ------------
 
-/** Green/red status card shown after the gate resolves (no buttons left). */
+/** Green/amber status card shown after the gate resolves (no buttons left). */
 function verdictCard(confirmed) {
-  const c = new ContainerBuilder().setAccentColor(confirmed ? 0x22c55e : 0xf59e0b);
+  const c = new ContainerBuilder().setAccentColor(confirmed ? 0x10b981 : 0xf59e0b);
   c.addTextDisplayComponents(
     new TextDisplayBuilder().setContent(confirmed
-      ? '## ✅ Confirmed\n-# Running the dangerous action…'
-      : '## 🚫 Cancelled\n-# Nothing was executed'),
+      ? '## ✓ Confirmed\n-# Executing action…'
+      : '## ○ Cancelled\n-# No changes made'),
   );
   return c;
 }
 
 function confirmCard({ title, details, confirmId, cancelId, timeoutS }) {
-  const c = new ContainerBuilder().setAccentColor(0xef4444);
+  const c = new ContainerBuilder().setAccentColor(0xf43f5e);
   c.addTextDisplayComponents(
-    new TextDisplayBuilder().setContent(`## 🔐 ${title}\n-# Owner confirmation required — expires in ${timeoutS}s`),
+    new TextDisplayBuilder().setContent(`## ◆ ${title}\n-# Owner confirmation required · expires in ${timeoutS}s`),
   );
   if (details) {
     c.addTextDisplayComponents(new TextDisplayBuilder().setContent(String(details).slice(0, 1500)));
   }
   c.addActionRowComponents(
     new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId(confirmId).setLabel('⚠ Confirm').setStyle(ButtonStyle.Danger),
+      new ButtonBuilder().setCustomId(confirmId).setLabel('Confirm').setStyle(ButtonStyle.Danger),
       new ButtonBuilder().setCustomId(cancelId).setLabel('Cancel').setStyle(ButtonStyle.Secondary),
     ),
   );

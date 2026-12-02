@@ -44,7 +44,8 @@ export async function deobfuscateFulcrum(source, { filename = 'input.lua', timeo
       .trimStart();
     if (!code || code === src.trimStart()) return null;
     const reportPath = path.join(outDir, 'REPORT.md');
-    const summaryLine = (String(r.stdout || '').trim().split('\n').pop() || '').trim();
+    const rawSummary = (String(r.stdout || '').trim().split('\n').pop() || '').trim();
+    const summaryLine = rawSummary.replace(/\s*->\s*\S+\s*$/, '').trim();
     const verification = verifyCode(code, { lang: 'lua', filename });
     return {
       ok: true,

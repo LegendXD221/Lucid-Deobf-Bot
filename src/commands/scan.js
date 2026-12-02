@@ -49,12 +49,12 @@ export function scanScriptBuffer(buf) {
   const high = findings.filter((f) => f.severity === 'HIGH').length;
   const med = findings.filter((f) => f.severity === 'MED').length;
   const verdict = crit > 0 || high > 0
-    ? '🚨 MALICIOUS / HIGH RISK'
+    ? 'HIGH RISK'
     : med > 0
-      ? '⚠️ SUSPICIOUS (REMOTE LOADER)'
+      ? 'SUSPICIOUS (REMOTE LOADER)'
       : findings.length > 0
-        ? '🟡 LOW RISK (URLS FOUND)'
-        : '✅ CLEAN (NO THREAT SIGNATURES)';
+        ? 'LOW RISK (URLS PRESENT)'
+        : 'CLEAN';
 
   return { verdict, findings, crit, high, med };
 }
@@ -92,13 +92,13 @@ export default {
       ? BRAND.err
       : report.med > 0 ? BRAND.warn : BRAND.ok;
     return ctx.reply(codeToolReply({
-      title: `🛡️ Threat Scan — ${report.verdict}`,
-      subtitle: `${report.findings.length} indicator(s) found`,
+      title: `◆ Threat Scan — ${report.verdict}`,
+      subtitle: `${report.findings.length} indicator(s) detected`,
       accent,
       factsRows: [
         { label: 'File', value: att.filename || 'script' },
         { label: 'Size', value: fmtBytes(att.buffer.length) },
-        { label: 'Severity', value: `${report.crit} critical • ${report.high} high • ${report.med} med` },
+        { label: 'Severity', value: `${report.crit} critical · ${report.high} high · ${report.med} med` },
       ],
       code: lines.join('\n'),
       codeName: `${(att.filename || 'script').replace(/\.[^.]+$/, '')}-scan.txt`,

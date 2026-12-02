@@ -163,11 +163,28 @@ export function reconstructPool(strings) {
     const s = String(rawList[i] ?? '');
     if (!isMostlyPrintable(s)) { dropped += 1; continue; }
     if (SELF_NOISE.test(s)) { dropped += 1; continue; }
-    // Sequential char-by-char concatenation prefix collapse (`"he"` right before `"hel"` / `"hell"`)
-    if (i + 1 < rawList.length) {
-      const nxt = String(rawList[i + 1] ?? '');
-      if (s.length >= 4 && nxt.length > s.length && nxt.length <= s.length + 2 && nxt.startsWith(s)) {
-        dropped += 1;
+    // Collapse sequential string-builder fragments:
+    //  a) prefix chains: `"gam"`, `"game"`
+    //  b) multi-chunk concat runs: `"rem"`, `"ove"`, `"remove"` or `"wsN"`, `"myK"`, `"87A"`, `"qYe"`, `"wsNmyK87AqYe6Z"`
+    if (s.length >= 1 && s.length <= 8 && i + 1 < rawList.length) {
+      let acc = s;
+      let skipTo = -1;
+      const limit = Math.min(rawList.length - 1, i + 8);
+      for (let k = i + 1; k <= limit; k++) {
+        const piece = String(rawList[k] ?? '');
+        if (piece === acc || (acc.length >= 3 && piece.length > acc.length && piece.length <= acc.length + 3 && piece.startsWith(acc))) {
+          skipTo = k;
+          break;
+        }
+        if (piece.length >= 1 && piece.length <= 8 && acc.length + piece.length <= 64) {
+          acc += piece;
+        } else {
+          break;
+        }
+      }
+      if (skipTo !== -1) {
+        dropped += skipTo - i;
+        i = skipTo - 1;
         continue;
       }
     }
